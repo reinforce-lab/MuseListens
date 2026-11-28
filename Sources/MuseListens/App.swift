@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 @main
-struct SoundScopeApp: App {
+struct MuseListensApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var monitor: Monitor
 

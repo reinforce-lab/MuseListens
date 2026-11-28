@@ -3,11 +3,11 @@ import AVFoundation
 import SoundAnalysis
 
 /// 検証・運用補助のコマンドライン。
-///   SoundScope --analyze <音声ファイル>   1秒レコードとイベントをCSVで標準出力へ（DBには書かない）
-///   SoundScope --export <yyyy-MM-dd>      DBからその日のCSVを書き出す
-///   SoundScope --ingest <音声ファイル> [開始時刻ISO8601]  解析結果をDBへ書く（検証用。SOUNDSCOPE_HOMEと併用）
-///   SoundScope --state                    状態ファイルを今の時刻で書いて表示
-///   SoundScope --labels                   分類器のラベルと4分類への対応を表示
+///   MuseListens --analyze <音声ファイル>   1秒レコードとイベントをCSVで標準出力へ（DBには書かない）
+///   MuseListens --export <yyyy-MM-dd>      DBからその日のCSVを書き出す
+///   MuseListens --ingest <音声ファイル> [開始時刻ISO8601]  解析結果をDBへ書く（検証用。MUSELISTENS_HOMEと併用）
+///   MuseListens --state                    状態ファイルを今の時刻で書いて表示
+///   MuseListens --labels                   分類器のラベルと4分類への対応を表示
 enum CLI {
     static func handle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }

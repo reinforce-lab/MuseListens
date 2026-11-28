@@ -2,14 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "SoundScope",
+    name: "MuseListens",
     platforms: [.macOS(.v15)],
     targets: [
         .executableTarget(
-            name: "SoundScope",
-            path: "Sources/SoundScope",
+            name: "MuseListens",
+            path: "Sources/MuseListens",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [.linkedLibrary("sqlite3")]
-        )
+        ),
+        .testTarget(
+            name: "MuseListensTests",
+            dependencies: ["MuseListens"],
+            path: "Tests/MuseListensTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

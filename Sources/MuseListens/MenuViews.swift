@@ -36,7 +36,7 @@ struct MenuContentView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("SoundScope").font(.headline)
+                Text("MuseListens").font(.headline)
                 Spacer()
                 if let r = monitor.current {
                     Text(label(for: r.dominantClass)).font(.subheadline).foregroundStyle(.secondary)

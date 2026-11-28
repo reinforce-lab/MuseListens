@@ -16,14 +16,14 @@ final class Monitor: ObservableObject {
 
     private let logger = Logger(subsystem: Config.subsystem, category: "Monitor")
     private let engine = AVAudioEngine()
-    private let audioQueue = DispatchQueue(label: "soundscope.audio", qos: .utility)
+    private let audioQueue = DispatchQueue(label: "muselistens.audio", qos: .utility)
     private var pipeline: SoundPipeline?
     private let detector = EventDetector()
     private var store: Store?
     private var configObserver: NSObjectProtocol?
     private var housekeeping: Timer?
     private var stateTimer: Timer?
-    private let stateQueue = DispatchQueue(label: "soundscope.state", qos: .utility)
+    private let stateQueue = DispatchQueue(label: "muselistens.state", qos: .utility)
     private var lastExportCheckDay = ""
 
     init() {

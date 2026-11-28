@@ -21,6 +21,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
     private let frameLength: Int
     private let analyzer: SNAudioStreamAnalyzer
     private let dateForSecond: (Int) -> Date
+    private let classMap: ClassMap
     private let logger = Logger(subsystem: Config.subsystem, category: "Pipeline")
 
     // 現在の秒の積算（process のスレッドのみ）
@@ -34,7 +35,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
     private var frameEnergies: [Double] = []
 
     // 確定待ち（lock で保護。分類結果は別スレッドから届く）
-    private struct LevelStats {
+    struct LevelStats {
         let date: Date
         let meanSquare: Double
         let peak: Double
@@ -46,8 +47,9 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
     private var latestWindowStart: Double = -1
 
     /// - Parameter dateForSecond: 秒の通し番号 → その秒の開始時刻。nil ならその秒を閉じた実時刻から決める（ライブ用）。
-    init(sampleRate: Double, dateForSecond: ((Int) -> Date)? = nil) throws {
+    init(sampleRate: Double, classMap: ClassMap = .shared, dateForSecond: ((Int) -> Date)? = nil) throws {
         self.sampleRate = sampleRate
+        self.classMap = classMap
         self.monoFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
         self.samplesPerSecond = Int(sampleRate.rounded())
         self.frameLength = max(1, Int((sampleRate / 100).rounded()))
@@ -169,7 +171,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
         for idx in ready {
             guard let lv = pendingLevels.removeValue(forKey: idx) else { continue }
             let labels = pendingLabels.removeValue(forKey: idx) ?? [:]
-            out.append(Self.makeRecord(level: lv, labels: labels))
+            out.append(Self.makeRecord(level: lv, labels: labels, classMap: classMap))
         }
         // 取り残された分類結果の掃除
         if let minPending = pendingLevels.keys.min() {
@@ -186,7 +188,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
         for r in records { onSecond(r) }
     }
 
-    private static func makeRecord(level: LevelStats, labels: [String: Double]) -> SecondRecord {
+    static func makeRecord(level: LevelStats, labels: [String: Double], classMap: ClassMap) -> SecondRecord {
         let overall = DB.fromMeanSquare(level.meanSquare)
         let peak = DB.fromAmplitude(level.peak)
 
@@ -195,7 +197,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
         var top = ("", 0.0)
         for (id, v) in labels {
             if v > top.1 { top = (id, v) }
-            guard let c = ClassMap.shared.map(id) else { continue }
+            guard let c = classMap.map(id) else { continue }
             conf[c] = max(conf[c] ?? 0, v)
         }
         let silenceConf = labels["silence"] ?? 0
@@ -277,7 +279,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
             topLabel: top.0,
             topLabelConfidence: top.1,
             crestDB: crest,
-            classMapVersion: ClassMap.shared.version
+            classMapVersion: classMap.version
         )
     }
 }

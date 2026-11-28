@@ -1,8 +1,8 @@
 import Foundation
 
 enum Config {
-    static let appName = "SoundScope"
-    static let subsystem = "local.muse.soundscope"
+    static let appName = "MuseListens"
+    static let subsystem = "local.muse.muselistens"
 
     /// CSV/DBのスキーマ版。列の意味や追加・削除をしたら上げる。
     static let schemaVersion = 2
@@ -55,17 +55,19 @@ enum Config {
     /// 状態ファイルの更新間隔（秒）。
     static let stateInterval: TimeInterval = 60
 
-    static let timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    /// 時刻と日の区切りはMacのタイムゾーンに従う（日本なら +09:00）。
+    /// MUSELISTENS_TZ（例: Asia/Tokyo）で固定できる。
+    static let timeZone: TimeZone = ProcessInfo.processInfo.environment["MUSELISTENS_TZ"].flatMap(TimeZone.init(identifier:)) ?? .current
 
     static var baseDirectory: URL {
-        // 検証用に保存先を差し替えられる（例: SOUNDSCOPE_HOME=/tmp/x SoundScope --ingest a.wav）
-        if let override = ProcessInfo.processInfo.environment["SOUNDSCOPE_HOME"] {
+        // 検証用に保存先を差し替えられる（例: MUSELISTENS_HOME=/tmp/x MuseListens --ingest a.wav）
+        if let override = ProcessInfo.processInfo.environment["MUSELISTENS_HOME"] {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent(appName, isDirectory: true)
     }
-    static var databaseURL: URL { baseDirectory.appendingPathComponent("soundscope.sqlite") }
+    static var databaseURL: URL { baseDirectory.appendingPathComponent("muselistens.sqlite") }
     static var stateURL: URL { baseDirectory.appendingPathComponent("state.json") }
     static var exportDirectory: URL { baseDirectory.appendingPathComponent("exports", isDirectory: true) }
 }

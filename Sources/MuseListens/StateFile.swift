@@ -55,7 +55,8 @@ struct StateFile: Codable {
     var recent_events: [Event]
 
     /// 今日の記録（DB）と画面側の状態から組み立てる。
-    static func build(now: Date, store: Store, monitoring: Bool, status: String, current: SecondRecord?) -> StateFile {
+    static func build(now: Date, store: Store, monitoring: Bool, status: String, current: SecondRecord?,
+                      classMapVersion: String = ClassMap.shared.version) -> StateFile {
         let nowTs = Int(now.timeIntervalSince1970)
         let day = TimeFormat.day.string(from: now)
         let (dayStart, dayEnd) = TimeFormat.dayRange(day)!
@@ -109,7 +110,7 @@ struct StateFile: Codable {
             updated_at: TimeFormat.iso.string(from: now),
             monitoring: monitoring,
             status: status,
-            class_map: ClassMap.shared.version,
+            class_map: classMapVersion,
             current: Current(
                 as_of: current.map { TimeFormat.iso.string(from: $0.timestamp) },
                 dominant_class: current?.dominantClass,

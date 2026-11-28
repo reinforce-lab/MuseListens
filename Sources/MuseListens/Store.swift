@@ -8,7 +8,7 @@ private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.sel
 /// すべての操作は内部のシリアルキューで行う。
 final class Store: @unchecked Sendable {
     private var db: OpaquePointer?
-    private let queue = DispatchQueue(label: "soundscope.store")
+    private let queue = DispatchQueue(label: "muselistens.store")
     private let logger = Logger(subsystem: Config.subsystem, category: "Store")
     private var pendingSamples: [SecondRecord] = []
 

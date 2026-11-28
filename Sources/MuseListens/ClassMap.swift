@@ -18,7 +18,7 @@ struct ClassMapFile: Codable {
 
     static let builtIn = ClassMapFile(
         version: "builtin-1",
-        note: "SoundAnalysis .version1 のラベルを分類へ対応させる表。ラベル一覧は `SoundScope --labels`。version を変えてから保存すると、記録の class_map 列で前後を区別できる。",
+        note: "SoundAnalysis .version1 のラベルを分類へ対応させる表。ラベル一覧は `MuseListens --labels`。version を変えてから保存すると、記録の class_map 列で前後を区別できる。",
         default_class: "other",
         ignore: ["silence"],
         classes: [
@@ -61,9 +61,15 @@ final class ClassMap: @unchecked Sendable {
     private var _lastError: String?
     private let logger = Logger(subsystem: Config.subsystem, category: "ClassMap")
 
-    static var fileURL: URL { Config.baseDirectory.appendingPathComponent("class-map.json") }
+    static var defaultFileURL: URL { Config.baseDirectory.appendingPathComponent("class-map.json") }
+    static var fileURL: URL { shared.fileURL }
 
-    private init() { apply(.builtIn) }
+    let fileURL: URL
+
+    init(fileURL: URL = ClassMap.defaultFileURL) {
+        self.fileURL = fileURL
+        apply(.builtIn)
+    }
 
     var version: String { lock.lock(); defer { lock.unlock() }; return _version }
     var lastError: String? { lock.lock(); defer { lock.unlock() }; return _lastError }
@@ -76,7 +82,7 @@ final class ClassMap: @unchecked Sendable {
 
     /// 設定ファイルを読む。無ければ既定の表を書き出してから読む。
     func loadOrInstall() {
-        let url = Self.fileURL
+        let url = fileURL
         if !FileManager.default.fileExists(atPath: url.path) {
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -94,8 +100,9 @@ final class ClassMap: @unchecked Sendable {
     /// ファイルの更新時刻が変わっていれば読み直す。読み直したら true。
     @discardableResult
     func reloadIfChanged(force: Bool = false) -> Bool {
-        let url = Self.fileURL
-        guard let mod = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else {
+        let url = fileURL
+        // URL.resourceValues は同じURLインスタンスで値をキャッシュするので使わない（変更に気づけない）
+        guard let mod = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else {
             return false
         }
         lock.lock(); let same = loadedModified == mod; lock.unlock()

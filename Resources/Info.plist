@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>local.muse.soundscope</string>
+	<string>local.muse.muselistens</string>
 	<key>CFBundleName</key>
-	<string>SoundScope</string>
+	<string>MuseListens</string>
 	<key>CFBundleDisplayName</key>
-	<string>SoundScope</string>
+	<string>MuseListens</string>
 	<key>CFBundleExecutable</key>
-	<string>SoundScope</string>
+	<string>MuseListens</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -21,6 +21,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>SoundScopeは、作業中の音の種類と大きさを記録するためにマイクを使います。音声はその場で数値（特徴量）に変換して捨て、録音・保存・送信はしません。</string>
+	<string>MuseListensは、作業中の音の種類と大きさを記録するためにマイクを使います。音声はその場で数値（特徴量）に変換して捨て、録音・保存・送信はしません。</string>
 </dict>
 </plist>
