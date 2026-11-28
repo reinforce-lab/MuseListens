@@ -10,6 +10,8 @@
 	<string>MuseListens</string>
 	<key>CFBundleExecutable</key>
 	<string>MuseListens</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

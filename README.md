@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" width="128" alt="MuseListens icon"></p>
+
 # MuseListens
 
 A macOS menu bar app that turns the sound of your room into a **lifelog your personal AI agent can read** —
