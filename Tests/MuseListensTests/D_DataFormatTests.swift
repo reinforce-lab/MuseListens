@@ -137,6 +137,32 @@ struct D_DataFormatTests {
         sqlite3_finalize(stmt)
     }
 
+    @Test("D4.2 1分ごとのチェックポイントのあとは、本体ファイルだけをコピーしても記録が読める")
+    func mainFileAloneIsReadableAfterCheckpoint() throws {
+        let dir = TestSupport.tempDir()
+        let store = try Store(url: dir.appendingPathComponent("db.sqlite"))
+        for s in 0..<30 { store.append(TestSupport.record(s, overall: 50, dominant: "other")) }
+        #expect(store.checkpoint())
+
+        // WAL・SHM を持たずに、本体だけをコピーする
+        let copy = dir.appendingPathComponent("main-only.sqlite")
+        try FileManager.default.copyItem(at: dir.appendingPathComponent("db.sqlite"), to: copy)
+
+        // FOR-MUSE.md に書いた2通りの開き方: 普通に開く／immutable=1 で開く
+        // （WAL モードのファイルは、-shm を作れない読み取り専用の開き方では開けない）
+        for (uri, flags) in [(copy.path, SQLITE_OPEN_READWRITE),
+                             ("file:\(copy.path)?immutable=1", SQLITE_OPEN_READONLY | SQLITE_OPEN_URI)] {
+            var db: OpaquePointer?
+            #expect(sqlite3_open_v2(uri, &db, flags, nil) == SQLITE_OK)
+            var stmt: OpaquePointer?
+            sqlite3_prepare_v2(db, "SELECT count(*) FROM samples", -1, &stmt, nil)
+            #expect(sqlite3_step(stmt) == SQLITE_ROW, "\(uri)")
+            #expect(sqlite3_column_int(stmt, 0) == 30, "\(uri)")
+            sqlite3_finalize(stmt)
+            sqlite3_close(db)
+        }
+    }
+
     @Test("D4/N2 スキーマ版が変わったら、古い表は消さずに退避して新しい表を作る")
     func schemaMigrationMovesOldTablesAside() throws {
         let url = TestSupport.tempDir().appendingPathComponent("db.sqlite")
@@ -178,5 +204,64 @@ struct D_DataFormatTests {
         #expect(events.count == 1)
         #expect(events.first?.soundClass == .voice)
         #expect(events.first?.duration == 7)
+    }
+}
+
+/// D6: 日次CSVの書き出しのタイミング
+@Suite("D6 日次CSVの書き出し")
+struct D6_DailyExportTests {
+    let day = TimeFormat.day.string(from: TestSupport.baseDate)
+
+    func storeWithOneDay() throws -> (Store, URL) {
+        let dir = TestSupport.tempDir()
+        let store = try Store(url: dir.appendingPathComponent("db.sqlite"))
+        for s in 0..<5 { store.append(TestSupport.record(8 * 3600 + s, overall: 60, classDB: [.voice: 60], dominant: "voice")) }
+        store.flush()
+        return (store, dir.appendingPathComponent("exports"))
+    }
+
+    var nextMorning: Date { TestSupport.baseDate.addingTimeInterval(86_400 + 3600) }
+
+    @Test("D6.1 過去日は自動で4種類のCSVを書き出す")
+    func exportsPastDay() throws {
+        let (store, dir) = try storeWithOneDay()
+        #expect(CSVExporter.exportMissingPastDays(store: store, to: dir, now: nextMorning) == [day])
+        for prefix in ["sound-log", "sound-events", "sound-segments", "sound-summary"] {
+            #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(prefix)-\(day).csv").path), "\(prefix)")
+        }
+    }
+
+    @Test("D6.1 今日の分は自動では書き出さない（日が終わっていないため）")
+    func skipsToday() throws {
+        let (store, dir) = try storeWithOneDay()
+        let sameDay = TestSupport.baseDate.addingTimeInterval(20 * 3600)
+        #expect(CSVExporter.exportMissingPastDays(store: store, to: dir, now: sameDay).isEmpty)
+    }
+
+    @Test("D6.2 日中に手動で書き出した途中のファイルは、日が明けたら書き直す")
+    func rewritesPartialExport() throws {
+        let (store, dir) = try storeWithOneDay()
+        try CSVExporter.export(day: day, store: store, to: dir)
+        let summary = dir.appendingPathComponent("sound-summary-\(day).csv")
+        // 日中（その日の12時）に書いたことにする
+        try FileManager.default.setAttributes([.modificationDate: TestSupport.baseDate.addingTimeInterval(12 * 3600)],
+                                              ofItemAtPath: summary.path)
+        // その後に記録が増えた
+        for s in 0..<3 { store.append(TestSupport.record(20 * 3600 + s, overall: 62, classDB: [.voice: 62], dominant: "voice")) }
+        store.flush()
+
+        #expect(CSVExporter.exportMissingPastDays(store: store, to: dir, now: nextMorning) == [day])
+        let rows = try TestSupport.readCSV(dir.appendingPathComponent("sound-log-\(day).csv"))
+        #expect(rows.count == 1 + 8)
+    }
+
+    @Test("D6.2 日が明けてから書いた完全なファイルは、書き直さない")
+    func keepsCompleteExport() throws {
+        let (store, dir) = try storeWithOneDay()
+        #expect(CSVExporter.exportMissingPastDays(store: store, to: dir, now: nextMorning) == [day])
+        // 翌朝に書いた、という時刻にそろえる（テスト実行日に左右されないように）
+        try FileManager.default.setAttributes([.modificationDate: nextMorning],
+                                              ofItemAtPath: dir.appendingPathComponent("sound-summary-\(day).csv").path)
+        #expect(CSVExporter.exportMissingPastDays(store: store, to: dir, now: nextMorning).isEmpty)
     }
 }

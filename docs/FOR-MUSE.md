@@ -31,10 +31,29 @@ Folder on the Mac: `~/Library/Application Support/MuseListens/`
 | `exports/sound-segments-YYYY-MM-DD.csv` | **the shape of a day**: what happened when | hundreds of rows |
 | `exports/sound-events-YYYY-MM-DD.csv` | loud moments per class | tens of rows |
 | `exports/sound-log-YYYY-MM-DD.csv` | **per-second detail** — read only the time range you need | up to 86,400 rows (~8 MB) |
-| `muselistens.sqlite` | same data as SQL (`samples`, `events`, `meta`) | grows daily |
+| `muselistens.sqlite` (+ `-wal`, `-shm`) | same data as SQL (`samples`, `events`, `meta`) — see "Reading the SQLite file" | grows daily |
 | `class-map.json` | how classifier labels map to classes | small |
 
-Today's CSVs exist only if the user exported them; for today, prefer `state.json` or the SQLite file.
+### When the CSV files appear
+
+- A day's four CSV files are written **after that day ends**: at app launch, and within about 10 minutes after
+  midnight (local time) while the app is running. So on the first day of use, `exports/` does not exist yet — that is normal.
+- If the Mac was asleep or the app was not running at midnight, the files are written at the next launch or wake.
+- The user can also export *today so far* from the menu. Such a partial file is rewritten automatically once the day
+  is over, so a past day's files are always complete.
+- For today, use `state.json` or the SQLite file.
+
+### Reading the SQLite file
+
+The database uses SQLite's WAL mode: recent writes sit in `muselistens.sqlite-wal` before they are merged into
+`muselistens.sqlite`. The app merges them (a checkpoint) about every minute, so:
+
+- **Best:** copy `muselistens.sqlite` together with `-wal` and `-shm` (if present) and open the copy. Nothing is missed.
+- **Main file only:** also works, but may lack the last minute or so.
+- **Open the copy normally (read-write), or with the URI `file:muselistens.sqlite?immutable=1`.**
+  Opening a copied WAL-mode file with a plain read-only flag fails ("unable to open database file"), because SQLite
+  cannot create the `-shm` file next to it.
+- Never write to the original database while the app is running.
 
 ## 3. How to read it
 

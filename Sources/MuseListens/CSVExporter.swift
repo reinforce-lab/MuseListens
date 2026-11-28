@@ -43,13 +43,23 @@ enum CSVExporter {
         return [log, events, segments, summary]
     }
 
-    /// 書き出し済みでない過去日（今日を除く）をまとめて書き出す。
-    static func exportMissingPastDays(store: Store) {
-        let today = TimeFormat.day.string(from: Date())
+    /// 過去日（今日を除く）のうち、まだ完全に書き出していない日をまとめて書き出す。
+    ///
+    /// 「完全」とは、要約ファイルがその日の終わりより後に書かれていること。
+    /// 日中にメニューから書き出した途中までのファイルは、日が明けたあとに書き直す。
+    /// - Returns: 書き出した日の一覧
+    @discardableResult
+    static func exportMissingPastDays(store: Store, to dir: URL = Config.exportDirectory, now: Date = Date()) -> [String] {
+        let today = TimeFormat.day.string(from: now)
+        var exported: [String] = []
         for day in store.days() where day < today {
-            let f = Config.exportDirectory.appendingPathComponent("sound-summary-\(day).csv")
-            if !FileManager.default.fileExists(atPath: f.path) { try? export(day: day, store: store) }
+            guard let (_, dayEnd) = TimeFormat.dayRange(day) else { continue }
+            let f = dir.appendingPathComponent("sound-summary-\(day).csv")
+            let written = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date
+            if let written, written.timeIntervalSince1970 >= TimeInterval(dayEnd) { continue }
+            if (try? export(day: day, store: store, to: dir)) != nil { exported.append(day) }
         }
+        return exported
     }
 
     static func iso(_ ts: Int) -> String { TimeFormat.iso.string(from: Date(timeIntervalSince1970: TimeInterval(ts))) }

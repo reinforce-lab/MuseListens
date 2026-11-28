@@ -90,6 +90,16 @@ final class Store: @unchecked Sendable {
 
     func flush() { queue.sync { flushSamplesLocked() } }
 
+    /// 溜めている行を書き、WAL の中身を本体ファイルへ反映する（PASSIVE: 読み手・書き手を待たせない）。
+    /// これを定期的に呼ぶと、本体ファイルだけをコピーしても、ほぼ最新の記録が読める。
+    @discardableResult
+    func checkpoint() -> Bool {
+        queue.sync {
+            flushSamplesLocked()
+            return sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil) == SQLITE_OK
+        }
+    }
+
     private func flushSamplesLocked() {
         guard !pendingSamples.isEmpty else { return }
         let sql = """

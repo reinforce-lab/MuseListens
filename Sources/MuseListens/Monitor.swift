@@ -60,6 +60,7 @@ final class Monitor: ObservableObject {
         let status = statusMessage
         let current = current
         stateQueue.async { [logger] in
+            store.checkpoint()  // 本体ファイルだけを読む人にも、約1分遅れで記録が見えるように
             do {
                 try StateFile.build(now: Date(), store: store, monitoring: monitoring, status: status, current: current).write()
             } catch {

@@ -88,7 +88,11 @@ Everything lives in `~/Library/Application Support/MuseListens/`:
 | `muselistens.sqlite` | Internal database; copy it and query with SQL | continuously |
 | `class-map.json` | Classifier label → class mapping. Edit it; reloaded within a minute | by you |
 
-- Past days are exported automatically at launch and when the date changes; export today from the menu.
+- A day's CSV files are written automatically after the day ends (at launch, and within ~10 minutes after midnight).
+  On the first day `exports/` does not exist yet. Export *today so far* from the menu; that partial file is rewritten
+  once the day is over.
+- The database is in WAL mode. Copy it together with `-wal`/`-shm`, or rely on the per-minute checkpoint and copy the main
+  file alone (up to ~1 minute behind). Open a copy normally or with `?immutable=1`, not with a plain read-only flag.
 - Daily files are never deleted automatically (a day is a few MB).
 - Timestamps are ISO 8601 with the Mac's local UTC offset (e.g. `2026-11-28T07:38:00+09:00`).
 - Every file carries `schema_version`. The schema may change between versions; old DB tables are kept aside, not converted.
