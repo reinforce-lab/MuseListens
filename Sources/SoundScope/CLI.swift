@@ -6,10 +6,12 @@ import SoundAnalysis
 ///   SoundScope --analyze <音声ファイル>   1秒レコードとイベントをCSVで標準出力へ（DBには書かない）
 ///   SoundScope --export <yyyy-MM-dd>      DBからその日のCSVを書き出す
 ///   SoundScope --ingest <音声ファイル> [開始時刻ISO8601]  解析結果をDBへ書く（検証用。SOUNDSCOPE_HOMEと併用）
+///   SoundScope --state                    状態ファイルを今の時刻で書いて表示
 ///   SoundScope --labels                   分類器のラベルと4分類への対応を表示
 enum CLI {
     static func handle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }
+        ClassMap.shared.loadOrInstall()
         switch args[1] {
         case "--analyze" where args.count >= 3:
             do { try analyze(URL(fileURLWithPath: args[2])) } catch { fputs("error: \(error)\n", stderr); exit(1) }
@@ -26,10 +28,18 @@ enum CLI {
                 try ingest(URL(fileURLWithPath: args[2]), start: start ?? Date())
             } catch { fputs("error: \(error)\n", stderr); exit(1) }
             return true
+        case "--state":
+            do {
+                let store = try Store()
+                let st = StateFile.build(now: Date(), store: store, monitoring: false, status: "CLI", current: nil)
+                try st.write()
+                print(try String(contentsOf: Config.stateURL, encoding: .utf8))
+            } catch { fputs("error: \(error)\n", stderr); exit(1) }
+            return true
         case "--labels":
             let req = try! SNClassifySoundRequest(classifierIdentifier: .version1)
             for l in req.knownClassifications.sorted() {
-                print("\(l)\t\(ClassMapper.map(l)?.rawValue ?? "-")")
+                print("\(l)\t\(ClassMap.shared.map(l)?.rawValue ?? "-")")
             }
             return true
         default:

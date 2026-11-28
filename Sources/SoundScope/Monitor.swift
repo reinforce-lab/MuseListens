@@ -22,9 +22,12 @@ final class Monitor: ObservableObject {
     private var store: Store?
     private var configObserver: NSObjectProtocol?
     private var housekeeping: Timer?
+    private var stateTimer: Timer?
+    private let stateQueue = DispatchQueue(label: "soundscope.state", qos: .utility)
     private var lastExportCheckDay = ""
 
     init() {
+        ClassMap.shared.loadOrInstall()
         do { store = try Store() } catch {
             statusMessage = "DBを開けません: \(error.localizedDescription)"
         }
@@ -39,7 +42,36 @@ final class Monitor: ObservableObject {
         housekeeping = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.dailyExportIfNeeded() }
         }
+        stateTimer = Timer.scheduledTimer(withTimeInterval: Config.stateInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.minuteTick() }
+        }
         Task { await start() }
+    }
+
+    /// 1分ごと: 対応表の読み直し確認と、状態ファイルの更新。
+    private func minuteTick() {
+        ClassMap.shared.reloadIfChanged()
+        writeState()
+    }
+
+    func writeState() {
+        guard let store else { return }
+        let monitoring = isRunning
+        let status = statusMessage
+        let current = current
+        stateQueue.async { [logger] in
+            do {
+                try StateFile.build(now: Date(), store: store, monitoring: monitoring, status: status, current: current).write()
+            } catch {
+                logger.error("state write failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    var classMapStatus: String {
+        let v = ClassMap.shared.version
+        if let e = ClassMap.shared.lastError { return "対応表 \(v)（注意: \(e)）" }
+        return "対応表 \(v)"
     }
 
     func start() async {
@@ -55,6 +87,7 @@ final class Monitor: ObservableObject {
         }
         startEngine()
         dailyExportIfNeeded()
+        writeState()
     }
 
     private func startEngine() {
@@ -109,6 +142,9 @@ final class Monitor: ObservableObject {
         stopEngine()
         for e in detector.flush() { store?.insert(e) }
         store?.flush()
+        statusMessage = "停止"
+        writeState()
+        stateQueue.sync {}
     }
 
     private func handle(_ r: SecondRecord) {

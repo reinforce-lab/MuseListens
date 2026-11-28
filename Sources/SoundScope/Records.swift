@@ -13,6 +13,8 @@ struct SecondRecord: Sendable {
     let topLabel: String
     let topLabelConfidence: Double
     let crestDB: Double
+    /// この秒の分類に使った対応表の版
+    let classMapVersion: String
 
     var unixSeconds: Int { Int(timestamp.timeIntervalSince1970.rounded(.down)) }
 }

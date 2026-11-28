@@ -5,7 +5,7 @@ enum Config {
     static let subsystem = "local.muse.soundscope"
 
     /// CSV/DBのスキーマ版。列の意味や追加・削除をしたら上げる。
-    static let schemaVersion = 1
+    static let schemaVersion = 2
 
     /// dBFS → 推定dB の換算オフセット。DeciBarと同じ値にして、過去記録と数値を揃える。
     static let calibrationOffset: Double = 100
@@ -43,6 +43,18 @@ enum Config {
         .other: EventRule(thresholdDB: 60, minDuration: 3, gapTolerance: 2),
     ]
 
+    /// 「生活音があった秒」の判定（在室推定・最初/最後の音・要約に使う）。
+    /// 声が activityVoiceDB 以上、衝撃音あり、または全体が activityDB 以上。
+    /// 空調・空気清浄機だけの状態（40〜45dB）は生活音に数えない。
+    static let activityDB: Double = 50
+    static let activityVoiceDB: Double = 45
+    /// この時間内に生活音があれば「在室」と推定する（秒）。
+    static let presenceWindow = 600
+    /// 区間にまとめるとき、これより短い区間は直前の区間に吸収する（秒）。
+    static let minSegmentSeconds = 3
+    /// 状態ファイルの更新間隔（秒）。
+    static let stateInterval: TimeInterval = 60
+
     static let timeZone = TimeZone(identifier: "Asia/Tokyo")!
 
     static var baseDirectory: URL {
@@ -54,6 +66,7 @@ enum Config {
         return base.appendingPathComponent(appName, isDirectory: true)
     }
     static var databaseURL: URL { baseDirectory.appendingPathComponent("soundscope.sqlite") }
+    static var stateURL: URL { baseDirectory.appendingPathComponent("state.json") }
     static var exportDirectory: URL { baseDirectory.appendingPathComponent("exports", isDirectory: true) }
 }
 

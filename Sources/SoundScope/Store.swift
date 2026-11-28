@@ -53,6 +53,7 @@ final class Store: @unchecked Sendable {
             top_label TEXT,
             top_label_confidence REAL,
             crest_db REAL,
+            class_map TEXT,                    -- 分類に使った対応表の版
             schema_version INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS events(
@@ -93,8 +94,8 @@ final class Store: @unchecked Sendable {
         guard !pendingSamples.isEmpty else { return }
         let sql = """
         INSERT OR REPLACE INTO samples(ts,timestamp,overall_db,peak_db,voice_db,impact_db,mechanical_db,other_db,
-            dominant_class,confidence,top_label,top_label_confidence,crest_db,schema_version)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            dominant_class,confidence,top_label,top_label_confidence,crest_db,class_map,schema_version)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
@@ -113,7 +114,8 @@ final class Store: @unchecked Sendable {
             bindText(stmt, 11, r.topLabel)
             sqlite3_bind_double(stmt, 12, r.topLabelConfidence)
             sqlite3_bind_double(stmt, 13, r.crestDB)
-            sqlite3_bind_int(stmt, 14, Int32(Config.schemaVersion))
+            bindText(stmt, 14, r.classMapVersion)
+            sqlite3_bind_int(stmt, 15, Int32(Config.schemaVersion))
             if sqlite3_step(stmt) != SQLITE_DONE {
                 logger.error("insert failed: \(String(cString: sqlite3_errmsg(self.db)), privacy: .public)")
             }
@@ -154,7 +156,7 @@ final class Store: @unchecked Sendable {
             flushSamplesLocked()
             return rows("""
             SELECT timestamp,overall_db,peak_db,voice_db,impact_db,mechanical_db,other_db,dominant_class,confidence,
-                   top_label,top_label_confidence,crest_db,schema_version
+                   top_label,top_label_confidence,crest_db,class_map,schema_version
             FROM samples WHERE ts >= \(from) AND ts < \(to) ORDER BY ts
             """, decimals: [1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 8: 2, 10: 2, 11: 1])
         }
@@ -178,6 +180,47 @@ final class Store: @unchecked Sendable {
                 return SoundEvent(start: Date(timeIntervalSince1970: s), end: Date(timeIntervalSince1970: e),
                                   soundClass: c, maxDB: mx, avgDB: av)
             }
+        }
+    }
+
+    /// 要約・区間・状態ファイル用の、数値で持った1秒レコード。
+    func samples(from: Int, to: Int) -> [StoredSample] {
+        queue.sync {
+            flushSamplesLocked()
+            let sql = """
+            SELECT ts,overall_db,peak_db,voice_db,impact_db,mechanical_db,other_db,dominant_class
+            FROM samples WHERE ts >= \(from) AND ts < \(to) ORDER BY ts
+            """
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+            defer { sqlite3_finalize(stmt) }
+            var out: [StoredSample] = []
+            let classes: [SoundClass] = [.voice, .impact, .mechanical, .other]
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                var cd: [SoundClass: Double] = [:]
+                for (i, c) in classes.enumerated() where sqlite3_column_type(stmt, Int32(3 + i)) != SQLITE_NULL {
+                    cd[c] = sqlite3_column_double(stmt, Int32(3 + i))
+                }
+                out.append(StoredSample(
+                    ts: Int(sqlite3_column_int64(stmt, 0)),
+                    overallDB: sqlite3_column_double(stmt, 1),
+                    peakDB: sqlite3_column_double(stmt, 2),
+                    classDB: cd,
+                    dominant: String(cString: sqlite3_column_text(stmt, 7))
+                ))
+            }
+            return out
+        }
+    }
+
+    /// 種類ごとのイベント件数。
+    func eventCounts(from: Int, to: Int) -> [String: Int] {
+        queue.sync {
+            var out: [String: Int] = [:]
+            for r in rows("SELECT class, count(*) FROM events WHERE start_ts >= \(from) AND start_ts < \(to) GROUP BY class", decimals: [:]) {
+                out[r[0]] = Int(r[1]) ?? 0
+            }
+            return out
         }
     }
 

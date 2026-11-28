@@ -43,6 +43,7 @@ struct MenuContentView: View {
                 }
             }
             Text(monitor.statusMessage).font(.caption).foregroundStyle(.secondary)
+            Text(monitor.classMapStatus).font(.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -102,6 +103,10 @@ struct MenuContentView: View {
                     if let url = monitor.exportToday() {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
+                }
+                Button("対応表") {
+                    ClassMap.shared.loadOrInstall()
+                    NSWorkspace.shared.activateFileViewerSelecting([ClassMap.fileURL])
                 }
                 Button("データフォルダ") {
                     try? FileManager.default.createDirectory(at: Config.exportDirectory, withIntermediateDirectories: true)

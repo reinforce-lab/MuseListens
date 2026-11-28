@@ -195,7 +195,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
         var top = ("", 0.0)
         for (id, v) in labels {
             if v > top.1 { top = (id, v) }
-            guard let c = ClassMapper.map(id) else { continue }
+            guard let c = ClassMap.shared.map(id) else { continue }
             conf[c] = max(conf[c] ?? 0, v)
         }
         let silenceConf = labels["silence"] ?? 0
@@ -276,7 +276,8 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
             confidence: dominantConf,
             topLabel: top.0,
             topLabelConfidence: top.1,
-            crestDB: crest
+            crestDB: crest,
+            classMapVersion: ClassMap.shared.version
         )
     }
 }
