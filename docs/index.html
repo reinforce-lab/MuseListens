@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuseListens — a lifelog of your room, by sound</title>
+<meta name="description" content="A macOS menu bar app that records how loud each kind of sound in your room is — voice, impacts, appliances — every second, without storing audio. Made to be read by your AI agent.">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="alternate" hreflang="ja" href="ja/">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="topbar"><img src="icon.png" alt="">MuseListens<span class="sp"></span>
+  <nav><a href="#for-muse">For Muse</a><a href="#install">Install</a><a href="https://github.com/reinforce-lab/MuseListens">GitHub</a><a href="ja/" lang="ja">日本語</a></nav></div>
+<header><div class="wrap">
+  <img class="appicon" src="icon.png" alt="MuseListens icon: a white lowercase m with two sound arcs on navy">
+  <span class="badge">Open source · MIT · macOS 15+</span>
+  <h1>Muse<span>Listens</span></h1>
+  <p class="tagline">Muse is listening — a lifelog of your room, by sound.</p>
+  <p class="sub">A menu bar app that records <strong>how loud each kind of sound</strong> in your room is, every second.
+    It never stores audio. The record comes out in a shape your AI agent can read.</p>
+  <div class="bars" aria-hidden="true">
+    <i style="height:28px"></i><i style="height:50px;animation-delay:.1s"></i><i style="height:62px;animation-delay:.2s"></i><i style="height:38px;animation-delay:.3s"></i><i style="height:56px;animation-delay:.4s"></i><i style="height:64px;animation-delay:.5s"></i><i style="height:32px;animation-delay:.6s"></i><i style="height:46px;animation-delay:.7s"></i><i style="height:60px;animation-delay:.8s"></i><i style="height:42px;animation-delay:.9s"></i><i style="height:64px;animation-delay:1s"></i><i style="height:34px;animation-delay:1.1s"></i><i style="height:52px;animation-delay:1.2s"></i><i style="height:60px;animation-delay:1.3s"></i><i style="height:40px;animation-delay:1.4s"></i><i style="height:48px;animation-delay:1.5s"></i>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/reinforce-lab/MuseListens/releases/latest">Download for macOS</a>
+    <a class="btn" href="https://github.com/reinforce-lab/MuseListens">View on GitHub</a>
+  </div>
+  <p class="small">Universal (Apple silicon + Intel). Not notarized — see <a href="#install">Install</a>.</p>
+</div></header>
+
+<main class="wrap">
+  <section id="why">
+    <h2>Why: loudness alone already told a story</h2>
+    <p class="lead">It started as a simple question: is my voice, or the noise I make while working, bothering anyone? A loudness logger said
+      nothing was too loud. But it could not tell an 88 dB bump from someone talking, and a coffee grinder left no recognizable trace.</p>
+    <p class="lead">Looking at the log, though, the shape of the day was there — waking up, making coffee, calls, quiet focus.
+      Record the <em>kind</em> of sound as well, and the log becomes a lifelog.</p>
+  </section>
+
+  <section>
+    <h2>Four kinds of sound, each with its own level</h2>
+    <div class="grid">
+      <div class="card"><h3><span class="dot" style="background:var(--voice)"></span>Voice</h3><p>Talking, calls, laughing, coughing.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--impact)"></span>Impact</h3><p>Bumps, knocks, things set down. Short and loud — lost in an average, kept here.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--mech)"></span>Mechanical</h3><p>Grinders, vacuums, microwaves, running water, fans.</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--other)"></span>Other</h3><p>Everything else and the room's ambience.</p></div>
+    </div>
+    <p class="lead" style="margin-top:14px">Classification runs on-device with Apple's SoundAnalysis, plus a light check for sharp onsets.
+      The label-to-class map is a JSON file you can edit — the classes are meant to grow as you use them.</p>
+  </section>
+
+  <section>
+    <h2>A day, read from sound</h2>
+    <div class="timeline">
+      <div class="tl-row"><span class="tl-time">06:10</span><span class="tl-bar" style="width:22%;background:var(--mech)"></span><span class="tl-label">mechanical — making coffee?</span></div>
+      <div class="tl-row"><span class="tl-time">07:38</span><span class="tl-bar" style="width:3%;background:var(--impact)"></span><span class="tl-label">impact, 88 dB — something got bumped</span></div>
+      <div class="tl-row"><span class="tl-time">08:00</span><span class="tl-bar" style="width:60%;background:var(--other)"></span><span class="tl-label">other, top label <code>typing_computer_keyboard</code> — working</span></div>
+      <div class="tl-row"><span class="tl-time">10:30</span><span class="tl-bar" style="width:34%;background:var(--voice)"></span><span class="tl-label">voice — a call or a meeting</span></div>
+      <div class="tl-row"><span class="tl-time">12:15</span><span class="tl-bar" style="width:12%;background:var(--other)"></span><span class="tl-label">no life sounds for 10 minutes — probably away</span></div>
+    </div>
+    <p class="lead" style="margin-top:12px">An illustration. Today keyboard, footsteps and speakers are visible through the classifier's raw label;
+      telling your voice from a guest's or from a speaker is future work.</p>
+  </section>
+
+  <section id="for-muse">
+    <h2>Made for your agent to read</h2>
+    <p class="lead">When looking back, start from the daily summary, then segments, and open the per-second log only where needed.
+      For "right now", a small state file is rewritten every minute.</p>
+    <div class="cols">
+      <div class="card"><h3>Daily CSV files</h3><p>Summary, segments, events, and one row per second. Plain text, ISO 8601 timestamps — easy to line up with meals, sleep or calendar.</p></div>
+      <div class="card"><h3>state.json</h3><p>Presence estimate, last minute, today so far. An agent can read it every ~10 minutes to time when to speak up.</p></div>
+    </div>
+<pre><code>{
+  "updated_at": "2026-11-28T09:20:00+09:00",
+  "current": { "dominant_class": "voice", "overall_db": 61.2 },
+  "last_minute": { "avg_db": 58.0, "max_db": 65.1, "dominant_class": "voice" },
+  "last_activity_at": "2026-11-28T09:19:41+09:00",
+  "presence": { "estimate": "present", "minutes_since_activity": 0 },
+  "today": { "class_seconds": { "voice": 900, "impact": 40, "mechanical": 300 } }
+}</code></pre>
+    <div class="note">The repository ships <a href="https://github.com/reinforce-lab/MuseListens/blob/main/docs/FOR-MUSE.md">docs/FOR-MUSE.md</a>,
+      a guide written for your agent. Hand it over and it knows where the files are, how to read them, and what not to over-interpret.</div>
+  </section>
+
+  <section>
+    <h2>No audio is stored. Ever.</h2>
+    <p class="lead">Only numbers and classifier labels are kept; each second of sound is summarized and discarded. There is no network code —
+      everything stays on your Mac. Because this becomes a lifelog, that principle is the foundation of the app.
+      Tests check it too: <a href="https://github.com/reinforce-lab/MuseListens/blob/main/docs/SPEC.md">every requirement has a numbered test</a>.</p>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <ol>
+      <li>Download the zip from <a href="https://github.com/reinforce-lab/MuseListens/releases/latest">Releases</a>, unzip, and move <strong>MuseListens.app</strong> to <code>~/Applications</code>.</li>
+      <li>The app is not notarized (no paid Developer ID), so the first launch is blocked. Open <strong>System Settings › Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</li>
+      <li>Allow microphone access. Turn on launch at login from the menu.</li>
+    </ol>
+    <p class="lead">Release builds are made from the tagged source by GitHub Actions, with a verifiable build provenance attestation.
+      Or <a href="https://github.com/reinforce-lab/MuseListens#build-from-source">build from source</a> with Xcode 16+.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">MuseListens — record life by sound, hand it to your Muse. · <a href="https://github.com/reinforce-lab/MuseListens">GitHub</a> · MIT License</div></footer>
+</body>
+</html>

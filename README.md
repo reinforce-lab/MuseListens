@@ -2,6 +2,8 @@
 
 # MuseListens
 
+**English** | [日本語](README.ja.md) · [Website](https://reinforce-lab.github.io/MuseListens/)
+
 A macOS menu bar app that turns the sound of your room into a **lifelog your personal AI agent can read** —
 without ever storing audio.
 
@@ -31,12 +33,27 @@ Levels are **estimated dB** (dBFS + 100, same convention as [DeciBar](https://gi
 Classification uses Apple's on-device [SoundAnalysis](https://developer.apple.com/documentation/soundanalysis) classifier,
 plus a light signal-processing check (sharp rise + fast decay) for impacts.
 
-## Requirements
-
-- macOS 15 or later (Apple silicon recommended)
-- Xcode 16 or later (Swift 6 toolchain) to build
-
 ## Install
+
+Requires macOS 15 or later (Apple silicon or Intel).
+
+### Download (prebuilt)
+
+1. Get `MuseListens-x.y.z-macos.zip` from [Releases](https://github.com/reinforce-lab/MuseListens/releases/latest),
+   unzip it, and move `MuseListens.app` to `~/Applications`.
+2. The app is **not notarized** (no paid Apple Developer ID), so macOS blocks the first launch.
+   Go to **System Settings › Privacy & Security**, scroll down, and click **Open Anyway**.
+   (Or: `xattr -dr com.apple.quarantine ~/Applications/MuseListens.app`.)
+3. Allow microphone access when asked.
+
+Release zips are built from the tagged source by GitHub Actions and carry a
+[build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations):
+`gh attestation verify MuseListens-x.y.z-macos.zip -R reinforce-lab/MuseListens`.
+They are ad-hoc signed, so macOS may ask for microphone access again after an update.
+
+### Build from source
+
+Requires Xcode 16 or later (Swift 6 toolchain).
 
 ```sh
 git clone https://github.com/reinforce-lab/MuseListens.git
@@ -45,12 +62,15 @@ scripts/build-app.sh --install     # builds and copies to ~/Applications/MuseLis
 open ~/Applications/MuseListens.app
 ```
 
-- On first launch macOS asks for microphone access. The app uses the **system default input device** —
-  pick the mic you want in System Settings › Sound › Input.
+The script signs with your first "Apple Development" certificate if you have one (keeps the microphone permission
+stable across rebuilds), otherwise ad-hoc. Override with `SIGN_IDENTITY="..."`.
+`scripts/build-app.sh --release` makes the same universal, ad-hoc signed zip as the releases.
+
+### After installing
+
+- The app uses the **system default input device** — pick the mic you want in System Settings › Sound › Input.
 - **Launch at login:** open the menu and turn on "ログイン時に起動" (Launch at login).
   Do this *after* the app is in `~/Applications`.
-- Signing: the script signs with your first "Apple Development" certificate if you have one (keeps the microphone
-  permission stable across rebuilds), otherwise ad-hoc. Override with `SIGN_IDENTITY="..."`.
 
 The menu UI is in Japanese. The data files are language-neutral.
 
@@ -80,6 +100,9 @@ Full column definitions: [docs/SPEC.md](docs/SPEC.md). For your AI agent: [docs/
 `class-map.json` maps SoundAnalysis labels (about 300, list them with `--labels`) to the four classes.
 The classes are meant to be grown while you use the app: when something is misfiled, move its label and bump `version`.
 Each per-second row records which `class_map` version produced it, so before/after stays distinguishable.
+
+Keyboard (`typing_computer_keyboard`), footsteps (`person_walking`), air conditioning (`air_conditioner`) and similar
+are not separate classes yet, but they are kept in the `top_label` column as material for growing the classes later.
 
 ## Command line
 

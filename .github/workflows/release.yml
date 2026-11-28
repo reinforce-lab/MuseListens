@@ -1,0 +1,36 @@
+# v* のタグを push すると、テスト → ユニバーサルビルド（ad-hoc 署名）→ 来歴の証明 → リリース作成 まで行う。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write      # リリースの作成
+  id-token: write      # 来歴の証明（attestation）
+  attestations: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version must match the tag
+        run: |
+          V=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
+          echo "Info.plist: $V, tag: $GITHUB_REF_NAME"
+          test "v$V" = "$GITHUB_REF_NAME"
+      - name: Test
+        run: swift test
+      - name: Build universal app (ad-hoc signed)
+        run: scripts/build-app.sh --release
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: build/MuseListens-*-macos.zip
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/MuseListens-*-macos.zip build/MuseListens-*-macos.zip.sha256 \
+            --title "MuseListens $GITHUB_REF_NAME" --notes-file .github/release-notes.md

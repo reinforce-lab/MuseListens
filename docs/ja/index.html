@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuseListens — Museが聞いている、部屋の音のライフログ</title>
+<meta name="description" content="仕事部屋の音を、音量ではなく音の種類ごとの大きさで1秒ごとに記録するMac常駐アプリ。生の音声は保存しません。記録はAIエージェントが読める形で。">
+<link rel="icon" type="image/png" href="../icon.png">
+<link rel="alternate" hreflang="en" href="../">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="topbar"><img src="../icon.png" alt="">MuseListens<span class="sp"></span>
+  <nav><a href="#for-muse">Museとの連携</a><a href="#install">導入</a><a href="https://github.com/reinforce-lab/MuseListens/blob/main/README.ja.md">GitHub</a><a href="../" lang="en">English</a></nav></div>
+<header><div class="wrap">
+  <img class="appicon" src="../icon.png" alt="MuseListensのアイコン。紺地に白い小文字のmと、2本の音の輪。">
+  <span class="badge">オープンソース · MIT · macOS 15以降</span>
+  <h1>Muse<span>Listens</span></h1>
+  <p class="tagline">Museが聞いている、部屋の音のライフログ。</p>
+  <p class="sub">部屋の音を、音量ではなく<strong>音の種類ごとの大きさ</strong>で、1秒ごとに記録するメニューバー常駐アプリ。
+    生の音声は保存しません。記録は、あなたの AI エージェントが読める形で出します。</p>
+  <div class="bars" aria-hidden="true">
+    <i style="height:28px"></i><i style="height:50px;animation-delay:.1s"></i><i style="height:62px;animation-delay:.2s"></i><i style="height:38px;animation-delay:.3s"></i><i style="height:56px;animation-delay:.4s"></i><i style="height:64px;animation-delay:.5s"></i><i style="height:32px;animation-delay:.6s"></i><i style="height:46px;animation-delay:.7s"></i><i style="height:60px;animation-delay:.8s"></i><i style="height:42px;animation-delay:.9s"></i><i style="height:64px;animation-delay:1s"></i><i style="height:34px;animation-delay:1.1s"></i><i style="height:52px;animation-delay:1.2s"></i><i style="height:60px;animation-delay:1.3s"></i><i style="height:40px;animation-delay:1.4s"></i><i style="height:48px;animation-delay:1.5s"></i>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/reinforce-lab/MuseListens/releases/latest">macOS版をダウンロード</a>
+    <a class="btn" href="https://github.com/reinforce-lab/MuseListens/blob/main/README.ja.md">GitHubで見る</a>
+  </div>
+  <p class="small">Apple silicon / Intel 両対応。Appleの公証は受けていません（<a href="#install">導入</a>を参照）。</p>
+</div></header>
+
+<main class="wrap">
+  <section id="why">
+    <h2>なぜ作ったか — 音量だけでも、生活が見えた</h2>
+    <p class="lead">もとの動機は、作業中の声や生活音が周りの迷惑になっていないかの確認でした。音量を記録するアプリでは、大きすぎる音は出ていないと分かりました。
+      ただ、ぶつかった音のピーク（87.7dB）と人の声は数値では区別できず、コーヒーグラインダーの音も記録からは見分けられませんでした。</p>
+    <p class="lead">それでも記録を眺めていると、起きた時刻、コーヒー、通話、静かな作業と、一日の流れが見えてきました。
+      音の<em>種類</em>も記録すれば、それはライフログになります。</p>
+  </section>
+
+  <section>
+    <h2>4つの種類ごとに、大きさを記録する</h2>
+    <div class="grid">
+      <div class="card"><h3><span class="dot" style="background:var(--voice)"></span>声</h3><p>話し声、通話、笑い声、咳。</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--impact)"></span>衝撃音</h3><p>ぶつかる、叩く、物を置く。短くて大きな音は平均に埋もれますが、ここでは残ります。</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--mech)"></span>機械・家電音</h3><p>グラインダー、掃除機、電子レンジ、水道、換気扇。</p></div>
+      <div class="card"><h3><span class="dot" style="background:var(--other)"></span>その他・環境音</h3><p>それ以外の音と、部屋の環境音。</p></div>
+    </div>
+    <p class="lead" style="margin-top:14px">分類は Apple の SoundAnalysis で端末上で行い、急な立ち上がりを見る軽い処理で衝撃音を補います。
+      分類器のラベルから種類への対応表は、編集できる JSON ファイルです。分類は使いながら育てる前提です。</p>
+  </section>
+
+  <section>
+    <h2>一日の流れが、音で読める</h2>
+    <div class="timeline">
+      <div class="tl-row"><span class="tl-time">06:10</span><span class="tl-bar" style="width:22%;background:var(--mech)"></span><span class="tl-label">機械音 — コーヒーを淹れている？</span></div>
+      <div class="tl-row"><span class="tl-time">07:38</span><span class="tl-bar" style="width:3%;background:var(--impact)"></span><span class="tl-label">衝撃音 88dB — 何かにぶつかった</span></div>
+      <div class="tl-row"><span class="tl-time">08:00</span><span class="tl-bar" style="width:60%;background:var(--other)"></span><span class="tl-label">その他、最上位ラベル <code>typing_computer_keyboard</code> — 作業中</span></div>
+      <div class="tl-row"><span class="tl-time">10:30</span><span class="tl-bar" style="width:34%;background:var(--voice)"></span><span class="tl-label">声 — 通話・会議</span></div>
+      <div class="tl-row"><span class="tl-time">12:15</span><span class="tl-bar" style="width:12%;background:var(--other)"></span><span class="tl-label">10分間、生活音なし — 離席中らしい</span></div>
+    </div>
+    <p class="lead" style="margin-top:12px">これはイメージ図です。キーボード・足音・スピーカーの音は、今は分類器の生のラベルとして見えます。
+      自分の声と来客の声、スピーカーからの音の区別は、これからの課題です。</p>
+  </section>
+
+  <section id="for-muse">
+    <h2>AI エージェントが読める形で出す</h2>
+    <p class="lead">過去を振り返るときは、日次の要約 → 区間 → 必要な所だけ秒データ、の順に降ります。
+      「今」は、1分ごとに書き換わる小さな状態ファイルで。</p>
+    <div class="cols">
+      <div class="card"><h3>日次の CSV</h3><p>要約、区間、イベント、1秒1行の記録。テキストで、時刻は ISO 8601。食事や睡眠、予定の記録と時刻で並べられます。</p></div>
+      <div class="card"><h3>state.json</h3><p>在室の推定、直近1分、今日の途中集計。エージェントは約10分おきに読み、声をかけるタイミングを合わせられます。</p></div>
+    </div>
+<pre><code>{
+  "updated_at": "2026-11-28T09:20:00+09:00",
+  "current": { "dominant_class": "voice", "overall_db": 61.2 },
+  "last_minute": { "avg_db": 58.0, "max_db": 65.1, "dominant_class": "voice" },
+  "last_activity_at": "2026-11-28T09:19:41+09:00",
+  "presence": { "estimate": "present", "minutes_since_activity": 0 },
+  "today": { "class_seconds": { "voice": 900, "impact": 40, "mechanical": 300 } }
+}</code></pre>
+    <div class="note">リポジトリには、あなたの Muse が読むための連携ガイド
+      <a href="https://github.com/reinforce-lab/MuseListens/blob/main/docs/FOR-MUSE.md">docs/FOR-MUSE.md</a> を同梱しています。
+      渡すだけで、ファイルの場所、読み方、読み込みすぎてはいけない点が伝わります。</div>
+  </section>
+
+  <section>
+    <h2>生の音声は、保存しません</h2>
+    <p class="lead">残すのは数値と分類器のラベルだけで、1秒ごとに集計したら音は捨てます。ネットワーク通信のコードはなく、記録は Mac の中だけにあります。
+      ライフログになるからこそ、この原則がこのアプリの前提です。
+      これもテストで確かめています（<a href="https://github.com/reinforce-lab/MuseListens/blob/main/docs/SPEC.md">要件ごとに番号付きのテスト</a>）。</p>
+  </section>
+
+  <section id="install">
+    <h2>導入</h2>
+    <ol>
+      <li><a href="https://github.com/reinforce-lab/MuseListens/releases/latest">Releases</a> から zip を取得して展開し、<strong>MuseListens.app</strong> を <code>~/Applications</code> へ移します。</li>
+      <li>Apple の公証を受けていない（有料の Developer ID が無い）ため、初回起動はブロックされます。<strong>システム設定 › プライバシーとセキュリティ</strong> で <strong>このまま開く</strong> を押してください。</li>
+      <li>マイクを許可します。メニューから「ログイン時に起動」をオンにできます。</li>
+    </ol>
+    <p class="lead">配布物は、タグのソースから GitHub Actions がビルドし、検証できるビルドの来歴の証明を付けています。
+      Xcode 16 以降があれば<a href="https://github.com/reinforce-lab/MuseListens/blob/main/README.ja.md#ソースからビルド">ソースからビルド</a>もできます。</p>
+  </section>
+</main>
+
+<footer><div class="wrap">MuseListens — 音でライフログを撮り、Museにつなげる小さなアプリ。 · <a href="https://github.com/reinforce-lab/MuseListens">GitHub</a> · MIT License</div></footer>
+</body>
+</html>
