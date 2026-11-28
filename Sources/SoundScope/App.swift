@@ -1,0 +1,33 @@
+import SwiftUI
+import AppKit
+
+@main
+struct SoundScopeApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var monitor: Monitor
+
+    init() {
+        // コマンドライン用途（--analyze / --export / --labels）はここで処理して終了する
+        if CLI.handle(CommandLine.arguments) { exit(0) }
+        let m = Monitor()
+        _monitor = StateObject(wrappedValue: m)
+        AppDelegate.monitor = m
+    }
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuContentView(monitor: monitor)
+        } label: {
+            MenuBarLabel(monitor: monitor)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static var monitor: Monitor?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { Self.monitor?.shutdown() }
+    }
+}
