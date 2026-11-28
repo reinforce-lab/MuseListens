@@ -13,8 +13,14 @@ MODE="${1:-}"
 APP=build/MuseListens.app
 
 if [[ "$MODE" == "--release" ]]; then
-  swift build -c release --arch arm64 --arch x86_64
-  BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/MuseListens"
+  # アーキテクチャごとにビルドして lipo で束ねる（--arch を2つ並べる方式は SwiftPM の版によって失敗するため）
+  # 版によっては出力先が共通になるので、作業フォルダもアーキテクチャごとに分ける
+  for A in arm64 x86_64; do swift build -c release --arch "$A" --scratch-path ".build/release-$A"; done
+  mkdir -p build
+  BIN=build/MuseListens-universal
+  lipo -create -output "$BIN" \
+    "$(swift build -c release --arch arm64 --scratch-path .build/release-arm64 --show-bin-path)/MuseListens" \
+    "$(swift build -c release --arch x86_64 --scratch-path .build/release-x86_64 --show-bin-path)/MuseListens"
   IDENTITY="-"
 else
   swift build -c release
