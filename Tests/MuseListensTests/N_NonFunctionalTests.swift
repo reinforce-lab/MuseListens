@@ -14,19 +14,25 @@ struct N_NonFunctionalTests {
         #expect(elapsed < .seconds(10), "\(elapsed)")
     }
 
-    @Test("N1 1日分の秒データCSVは数MB級に収まる（1行あたり約120バイト以下）")
-    func dailyCSVSize() throws {
+    @Test("N1 1日分の秒データは、labels 上位5件が毎秒埋まる最悪の場合でも CSV・DB それぞれ約20MB以内")
+    func dailyDataSize() throws {
         let dir = TestSupport.tempDir()
         let store = try Store(url: dir.appendingPathComponent("db.sqlite"))
+        // 最悪の場合: 長めのラベル名が毎秒5件
+        let five = [("typing_computer_keyboard", 0.62), ("speech", 0.41), ("music", 0.33),
+                    ("air_conditioner", 0.12), ("orchestra", 0.07)].map { LabelScore(label: $0.0, confidence: $0.1) }
         for s in 0..<3600 {
-            store.append(TestSupport.record(s, overall: 55.5, classDB: [.voice: 52.1, .mechanical: 49.9], dominant: "voice"))
+            store.append(TestSupport.record(s, overall: 55.5, classDB: [.voice: 52.1, .mechanical: 49.9],
+                                            dominant: "voice", labels: five))
         }
-        store.flush()
+        store.checkpoint()
         let day = TimeFormat.day.string(from: TestSupport.baseDate)
         let log = try CSVExporter.export(day: day, store: store, to: dir)[0]
-        let bytes = try FileManager.default.attributesOfItem(atPath: log.path)[.size] as! Int
-        #expect(bytes / 3600 <= 120)
-        #expect(bytes * 24 < 12_000_000)
+        let csv = try FileManager.default.attributesOfItem(atPath: log.path)[.size] as! Int
+        let db = try FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent("db.sqlite").path)[.size] as! Int
+        print("N1 size: CSV \(csv / 3600) B/row, DB \(db / 3600) B/row")
+        #expect(csv * 24 <= 20_000_000, "CSV \(csv * 24) bytes/day")
+        #expect(db * 24 <= 22_000_000, "DB \(db * 24) bytes/day")
     }
 
     /// アプリ本体のソースをすべて読む。

@@ -93,7 +93,7 @@ Everything lives in `~/Library/Application Support/MuseListens/`:
   once the day is over.
 - The database is in WAL mode. Copy it together with `-wal`/`-shm`, or rely on the per-minute checkpoint and copy the main
   file alone (up to ~1 minute behind). Open a copy normally or with `?immutable=1`, not with a plain read-only flag.
-- Daily files are never deleted automatically (a day is a few MB).
+- Daily files are never deleted automatically (a day is roughly 10–20 MB for the per-second CSV, and about the same in the database).
 - Timestamps are ISO 8601 with the Mac's local UTC offset (e.g. `2026-11-28T07:38:00+09:00`).
 - Every file carries `schema_version`. The schema may change between versions; old DB tables are kept aside, not converted.
 
@@ -106,7 +106,8 @@ The classes are meant to be grown while you use the app: when something is misfi
 Each per-second row records which `class_map` version produced it, so before/after stays distinguishable.
 
 Keyboard (`typing_computer_keyboard`), footsteps (`person_walking`), air conditioning (`air_conditioner`) and similar
-are not separate classes yet, but they are kept in the `top_label` column as material for growing the classes later.
+are not separate classes yet, but they are kept in the `top_label` column, and the top five classifier labels of every second are kept in the
+`labels` column (e.g. background music while you work), as material for growing the classes later.
 
 ## Command line
 

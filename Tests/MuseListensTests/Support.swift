@@ -72,10 +72,12 @@ enum TestSupport {
     }
 
     static func record(_ offset: Int, overall: Double, classDB: [SoundClass: Double] = [:], dominant: String = "other",
-                       base: Date = baseDate, mapVersion: String = "test") -> SecondRecord {
+                       base: Date = baseDate, mapVersion: String = "test",
+                       labels: [LabelScore] = [LabelScore(label: "speech", confidence: 0.9),
+                                               LabelScore(label: "music", confidence: 0.35)]) -> SecondRecord {
         SecondRecord(timestamp: base.addingTimeInterval(TimeInterval(offset)), overallDB: overall, peakDB: overall + 10,
                      classDB: classDB, dominantClass: dominant, confidence: 0.9, topLabel: "speech",
-                     topLabelConfidence: 0.9, crestDB: 3, classMapVersion: mapVersion)
+                     topLabelConfidence: 0.9, crestDB: 3, labels: labels, classMapVersion: mapVersion)
     }
 
     static func sample(_ ts: Int, overall: Double, classDB: [SoundClass: Double] = [:], dominant: String) -> StoredSample {
@@ -83,7 +85,25 @@ enum TestSupport {
     }
 
     static func readCSV(_ url: URL) throws -> [[String]] {
-        try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+        // RFC 4180 の引用（"..."、"" は " ）に対応した素朴な読み取り
+        let text = try String(contentsOf: url, encoding: .utf8)
+        var rows: [[String]] = [], row: [String] = [], field = ""
+        var quoted = false, i = text.startIndex
+        while i < text.endIndex {
+            let ch = text[i]
+            if quoted {
+                if ch == "\"" {
+                    let n = text.index(after: i)
+                    if n < text.endIndex, text[n] == "\"" { field.append("\""); i = n } else { quoted = false }
+                } else { field.append(ch) }
+            } else if ch == "\"" { quoted = true }
+            else if ch == "," { row.append(field); field = "" }
+            else if ch == "\n" { row.append(field); rows.append(row); row = []; field = "" }
+            else { field.append(ch) }
+            i = text.index(after: i)
+        }
+        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
+        return rows
     }
 }
 

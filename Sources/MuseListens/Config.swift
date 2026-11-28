@@ -5,9 +5,12 @@ enum Config {
     static let subsystem = "local.muse.muselistens"
 
     /// CSV/DBのスキーマ版。列の意味や追加・削除をしたら上げる。
-    static let schemaVersion = 2
+    static let schemaVersion = 3
 
     /// dBFS → 推定dB の換算オフセット。DeciBarと同じ値にして、過去記録と数値を揃える。
+    /// 証拠層: 1秒ごとに残す分類器ラベルの基準（確からしさの下限と件数の上限）
+    static let labelsMinConfidence = 0.05
+    static let labelsMaxCount = 5
     static let calibrationOffset: Double = 100
     /// 記録上の下限。これ未満は下限値に丸める（種類別の列は空欄にする）。
     static let floorDB: Double = 20

@@ -140,7 +140,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
         let s = r.timeRange.start.seconds
         let end = s + r.timeRange.duration.seconds
         var labels: [String: Double] = [:]
-        for c in r.classifications where c.confidence >= 0.05 {
+        for c in r.classifications where c.confidence >= Config.labelsMinConfidence {
             labels[c.identifier] = c.confidence
         }
         lock.lock()
@@ -269,6 +269,12 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
             dominantConf = classConf[.impact] ?? 0
         }
 
+        let kept = labels
+            .filter { $0.value >= Config.labelsMinConfidence }
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(Config.labelsMaxCount)
+            .map { LabelScore(label: $0.key, confidence: $0.value) }
+
         return SecondRecord(
             timestamp: level.date,
             overallDB: overall,
@@ -279,6 +285,7 @@ final class SoundPipeline: NSObject, SNResultsObserving, @unchecked Sendable {
             topLabel: top.0,
             topLabelConfidence: top.1,
             crestDB: crest,
+            labels: Array(kept),
             classMapVersion: classMap.version
         )
     }

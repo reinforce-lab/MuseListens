@@ -86,7 +86,7 @@ enum CLI {
 
     static func printReport(_ records: [SecondRecord], _ events: [SoundEvent]) {
 
-        print("second,overall_db,peak_db,voice_db,impact_db,mechanical_db,other_db,dominant_class,confidence,top_label,top_label_confidence,crest_db")
+        print("second,overall_db,peak_db,voice_db,impact_db,mechanical_db,other_db,dominant_class,confidence,top_label,top_label_confidence,crest_db,labels")
         for r in records {
             func f(_ v: Double?) -> String { v.map { String(format: "%.1f", $0) } ?? "" }
             print([
@@ -94,6 +94,7 @@ enum CLI {
                 f(r.classDB[.voice]), f(r.classDB[.impact]), f(r.classDB[.mechanical]), f(r.classDB[.other]),
                 r.dominantClass, String(format: "%.2f", r.confidence), r.topLabel,
                 String(format: "%.2f", r.topLabelConfidence), f(r.crestDB),
+                CSVExporter.escape(SecondRecord.labelsJSON(r.labels)),
             ].joined(separator: ","))
         }
         print("\n# events: start_s,end_s,class,max_db,avg_db")

@@ -1,4 +1,4 @@
-# MuseListens 仕様と検証（schema_version 2）
+# MuseListens 仕様と検証（schema_version 3）
 
 この文書は、要件の項目に ID を振り、それぞれを **どのテストで確かめているか** を対応づけたものです。
 テストは `swift test` で実行でき、テスト名の先頭に同じ ID が付いています（例: `F1.4 短く減衰する音（ぶつかる音）は、その秒だけ衝撃音になる`）。
@@ -24,6 +24,7 @@ GitHub Actions でも push のたびに実行します。
 | --- | --- | --- |
 | F2.1 | 生の音声は保存しない。保存するのは特徴量の数値とラベルだけ | DBの全列が INTEGER/REAL/TEXT（音声を入れる列が無い）、1秒レコードの項目一覧、音声をファイルに書くAPIがソースに無い |
 | F2.2 | 時間解像度は1秒 | N秒の入力からN行、時刻が1秒刻み |
+| F2.3 | 証拠層: 分類器のラベルを最上位だけでなく上位5件（確からしさ0.05以上）残す。背景の音楽など2位以下の音を後から読めるようにする（#5 第1段） | 主体が声の秒でも2位以下のラベルが確からしさ順に残る、上限5件、0.05未満は残さない |
 
 ### F3 本人がその場で見る（メニューバー）— 手動確認
 
@@ -45,10 +46,10 @@ GitHub Actions でも push のたびに実行します。
 
 | ID | 要件 | テスト |
 | --- | --- | --- |
-| D1 | 秒データCSV `sound-log-YYYY-MM-DD.csv`（UTF-8、1行=1秒、要件の列、ISO 8601、該当音なしは空欄、schema_version） | ファイル名、列、時刻形式、空欄、全行の schema_version |
+| D1 | 秒データCSV `sound-log-YYYY-MM-DD.csv`（UTF-8、1行=1秒、要件の列、ISO 8601、該当音なしは空欄、schema_version） | ファイル名、列、時刻形式、空欄、全行の schema_version、`labels` 列が JSON として読める |
 | D2 | 区間CSV `sound-segments-YYYY-MM-DD.csv`（start, end, main_class, avg_db, max_db） | 列、まとめ方（短い割り込みの吸収、記録の途切れで切る） |
 | D3 | 日次要約 `sound-summary-YYYY-MM-DD.csv`（種類ごとの合計時間・最大レベル、最初と最後の音） | 行の並び、値（合計秒数、主体の秒数、最大、イベント数、最初/最後の生活音） |
-| D4 | 内部DBはコピーすればそのままSQLで引けるSQLite | 本体＋WAL・SHMのコピーを読み取り専用で開いて集計できる、スキーマ版の変更で古い表を退避 |
+| D4 | 内部DBはコピーすればそのままSQLで引けるSQLite | 本体＋WAL・SHMのコピーを読み取り専用で開いて集計できる、スキーマ版の変更で古い表を退避（v1→v2、v2→v3）、`labels` を SQLite の json 関数で引ける |
 | D4.2 | 本体ファイルだけをコピーしても読める（約1分ごとにチェックポイント） | チェックポイント後の本体だけのコピーを、普通に／`immutable=1` で開いて全行読める |
 | D5 | （追加）種類ごとのイベント `sound-events-YYYY-MM-DD.csv` | 閾値・最短時間・途切れ許容 |
 | D6.1 | 日次CSVは、その日が終わったあとに自動で書き出す（起動時と、日付が変わってから約10分以内） | 過去日は4種類とも書き出す、今日の分は自動では書き出さない |
@@ -58,7 +59,7 @@ GitHub Actions でも push のたびに実行します。
 
 | ID | 要件 | テスト |
 | --- | --- | --- |
-| N1 | 計算負荷が小さい／データ量は1日数MB級 | 60秒の音声を10秒未満で処理（実測は1秒未満）、秒データCSVは1行120バイト以下 |
+| N1 | 計算負荷が小さい／データ量は1日数MB級（`labels` 追加後は、毎秒5件が埋まる最悪の場合で CSV・DB それぞれ約20MB/日まで。#5 で相談のうえ、キー名を省いた詰めた形にした） | 60秒の音声を10秒未満で処理（実測は1秒未満）、最悪の場合の秒データが CSV 20MB/日・DB 22MB/日以下（実測 CSV 205・DB 235 バイト/行） |
 | N2 | スキーマに版を持たせる（互換維持は必須でない） | schema_version の存在、全CSV行への記入、DBの退避（D4） |
 | N3 | 記録はローカルのみ、クラウド送信なし | ネットワーク送信のAPI（`URLSession`・`Network` 等）がソースに無い |
 | N4 | 日次ファイルを自動削除しない | ファイル削除のAPI（`removeItem` 等）や `DELETE FROM` がソースに無い |
@@ -133,8 +134,9 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 | `confidence` | `dominant_class` の確からしさ（0〜1） |
 | `top_label` `top_label_confidence` | 分類器の最上位ラベルとその値（分類の見直し用） |
 | `crest_db` | 10msフレームの最大−中央値（dB）。衝撃性の目安 |
+| `labels` | 分類器のラベル上位5件（確からしさ 0.05 以上、高い順）。JSON の `[["speech",0.92],["music",0.41]]`（[ラベル, 確からしさ] の配列）。4分類への振り分け前の生の出力で、背景の音楽のように最上位に来ない音もここに残る。CSV では `"` を含むので引用符で囲まれる |
 | `class_map` | 分類に使った対応表の `version` |
-| `schema_version` | 2 |
+| `schema_version` | 3 |
 
 記録が途切れた秒（アプリ停止中など）は行自体が無い。
 
@@ -148,7 +150,7 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 | `class` | 種類 |
 | `max_db` `avg_db` | 区間内のその種類のレベルの最大・エネルギー平均 |
 | `duration_s` | 秒数 |
-| `schema_version` | 2 |
+| `schema_version` | 3 |
 
 | 種類 | 閾値 | 最短 | 途切れの許容 |
 | --- | --- | --- | --- |
@@ -174,7 +176,7 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 | `main_class` | `voice` / `impact` / `mechanical` / `other` / `silence` |
 | `avg_db` `max_db` | 区間内の `overall_db` のエネルギー平均・最大 |
 | `duration_s` | 秒数 |
-| `schema_version` | 2 |
+| `schema_version` | 3 |
 
 ### CSV: `sound-summary-YYYY-MM-DD.csv`
 
@@ -209,7 +211,8 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 
 ### 今後の分類の広げ方（v1 では作り込まない）
 
-- キーボード（`typing_computer_keyboard`）、足音（`person_walking`）、エアコン（`air_conditioner`）などは SoundAnalysis にラベルがある。今は `top_label` 列に残るので、分類を増やすときの材料になる
+- キーボード（`typing_computer_keyboard`）、足音（`person_walking`）、エアコン（`air_conditioner`）などは SoundAnalysis にラベルがある。今は `top_label` 列と `labels` 列（上位5件）に残るので、分類を増やすときの材料になる
+- 音楽は、主体の4分類と競合させず、`labels` に残る `music` などから背景レイヤーとして読む方向（#5）。第1段は証拠を残すところまでで、音楽の有無の判定や表示はまだ無い。音楽系のラベルは対応表では `other` に入っている
 - 自分の声と他人の声の区別、スピーカーからの再生音の区別は、SoundAnalysis だけでは難しい。再生音は Mac の出力側の音量（システム出力）と突き合わせる方法が候補
 
 ### 日次CSVの書き出しのタイミング
@@ -229,3 +232,4 @@ WAL モードで書く。アプリは約1分ごと（状態ファイルの更新
 
 `samples`（`ts` = UNIX秒が主キー、他はCSVと同名の列、空欄は NULL）、`events`、`meta(schema_version)`。
 スキーマ版が変わると、古い表は `samples_v<旧版>` などへ改名して残し、新しい表を作る（互換は維持しない）。
+`labels` は JSON 文字列なので、`json_each` で展開できる（例: `SELECT s.timestamp, j.value->>1 FROM samples s, json_each(s.labels) j WHERE j.value->>0 = 'music'`）。

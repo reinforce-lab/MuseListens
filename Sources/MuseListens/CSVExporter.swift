@@ -4,7 +4,7 @@ import Foundation
 enum CSVExporter {
     static let sampleColumns = [
         "timestamp", "overall_db", "peak_db", "voice_db", "impact_db", "mechanical_db", "other_db",
-        "dominant_class", "confidence", "top_label", "top_label_confidence", "crest_db", "class_map", "schema_version",
+        "dominant_class", "confidence", "top_label", "top_label_confidence", "crest_db", "labels", "class_map", "schema_version",
     ]
     static let segmentColumns = ["start", "end", "main_class", "avg_db", "max_db", "duration_s", "schema_version"]
     static let summaryColumns = [

@@ -32,7 +32,34 @@ struct F2_FeatureRecordTests {
     func recordHasNoSamples() {
         let names = Mirror(reflecting: TestSupport.record(0, overall: 50)).children.compactMap(\.label)
         #expect(Set(names) == ["timestamp", "overallDB", "peakDB", "classDB", "dominantClass", "confidence",
-                              "topLabel", "topLabelConfidence", "crestDB", "classMapVersion"])
+                              "topLabel", "topLabelConfidence", "crestDB", "labels", "classMapVersion"])
+    }
+
+    @Test("F2.3 証拠層: 主体が声の秒でも、2位以下のラベル（背景の音楽など）が labels に残る")
+    func secondaryLabelsKept() {
+        let level = SoundPipeline.LevelStats(date: TestSupport.baseDate, meanSquare: DB.toMeanSquare(60),
+                                             peak: 0.1, frameEnergies: Array(repeating: DB.toMeanSquare(60), count: 100))
+        let labels: [String: Double] = [
+            "speech": 0.92, "music": 0.41, "orchestra": 0.22, "typing_computer_keyboard": 0.18,
+            "violin_fiddle": 0.12, "air_conditioner": 0.08, "piano": 0.06, "silence": 0.04,
+        ]
+        let r = SoundPipeline.makeRecord(level: level, labels: labels, classMap: ClassMap(fileURL: TestSupport.tempDir().appendingPathComponent("m.json")))
+        #expect(r.dominantClass == "voice")
+        #expect(r.topLabel == "speech")
+        // 確からしさの高い順、上限5件
+        #expect(r.labels.map(\.label) == ["speech", "music", "orchestra", "typing_computer_keyboard", "violin_fiddle"])
+        #expect(r.labels.count == Config.labelsMaxCount)
+        #expect(r.labels.allSatisfy { $0.confidence >= Config.labelsMinConfidence })
+        #expect(r.labels.first { $0.label == "music" }?.confidence == 0.41)
+    }
+
+    @Test("F2.3 証拠層: 下限（0.05）未満のラベルは残さない")
+    func lowLabelsDropped() {
+        let level = SoundPipeline.LevelStats(date: TestSupport.baseDate, meanSquare: DB.toMeanSquare(40),
+                                             peak: 0.01, frameEnergies: Array(repeating: DB.toMeanSquare(40), count: 100))
+        let r = SoundPipeline.makeRecord(level: level, labels: ["silence": 0.9, "music": 0.049],
+                                         classMap: ClassMap(fileURL: TestSupport.tempDir().appendingPathComponent("m.json")))
+        #expect(r.labels == [LabelScore(label: "silence", confidence: 0.9)])
     }
 
     @Test("F2.2 時間解像度は1秒: N秒の入力からN行、時刻は1秒刻み")

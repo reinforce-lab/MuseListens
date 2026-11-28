@@ -30,7 +30,7 @@ Folder on the Mac: `~/Library/Application Support/MuseListens/`
 | `exports/sound-summary-YYYY-MM-DD.csv` | **a day at a glance** | 8 rows |
 | `exports/sound-segments-YYYY-MM-DD.csv` | **the shape of a day**: what happened when | hundreds of rows |
 | `exports/sound-events-YYYY-MM-DD.csv` | loud moments per class | tens of rows |
-| `exports/sound-log-YYYY-MM-DD.csv` | **per-second detail** — read only the time range you need | up to 86,400 rows (~8 MB) |
+| `exports/sound-log-YYYY-MM-DD.csv` | **per-second detail** — read only the time range you need | up to 86,400 rows (~10–18 MB) |
 | `muselistens.sqlite` (+ `-wal`, `-shm`) | same data as SQL (`samples`, `events`, `meta`) — see "Reading the SQLite file" | grows daily |
 | `class-map.json` | how classifier labels map to classes | small |
 
@@ -54,6 +54,7 @@ The database uses SQLite's WAL mode: recent writes sit in `muselistens.sqlite-wa
   Opening a copied WAL-mode file with a plain read-only flag fails ("unable to open database file"), because SQLite
   cannot create the `-shm` file next to it.
 - Never write to the original database while the app is running.
+- When the schema version changes, older rows are kept in renamed tables (`samples_v1`, `samples_v2`, …), not converted.
 
 ## 3. How to read it
 
@@ -75,18 +76,26 @@ The database uses SQLite's WAL mode: recent writes sit in `muselistens.sqlite-wa
 ## 4. Formats
 
 All timestamps are ISO 8601 with UTC offset (e.g. `2026-11-28T07:38:00+09:00`), so they line up with other records
-(meals, medication, schedules). All files have `schema_version` (currently **2**). If it differs, re-check this guide
+(meals, medication, schedules). All files have `schema_version` (currently **3**). If it differs, re-check this guide
 in the repository for that version.
 
 ### sound-log (one row per second)
 
 `timestamp, overall_db, peak_db, voice_db, impact_db, mechanical_db, other_db, dominant_class, confidence,
-top_label, top_label_confidence, crest_db, class_map, schema_version`
+top_label, top_label_confidence, crest_db, labels, class_map, schema_version`
 
 - `*_db` per class: **empty** when that class was not present in that second.
 - `impact_db` is a 10 ms short-term level, so it can exceed `overall_db` (a 1-second average).
 - `top_label`: the raw classifier label (e.g. `typing_computer_keyboard`, `person_walking`, `air_conditioner`) —
   finer than the four classes; useful for guessing activities.
+- `labels`: the classifier's top labels for that second (up to 5, confidence ≥ 0.05, highest first), as JSON pairs
+  `[label, confidence]`, e.g. `[["speech",0.92],["music",0.41],["typing_computer_keyboard",0.18]]`.
+  This is the raw evidence before the four-class mapping. Sounds that are present but not dominant stay visible here —
+  e.g. **background music** while the user talks or types (`music`, `orchestra`, `piano`, `violin_fiddle`, `guitar`…).
+  Confidences are independent per label and do not sum to 1. Music from speakers is not a separate class yet
+  (it falls under `other`), so use `labels` to tell "working with music on" apart from other sounds.
+  The CSV cell is quoted because it contains `"` and `,`; in SQLite, expand it with `json_each(labels)`.
+  Rows from schema 2 or older have no `labels`.
 - Seconds when the app was not running have **no row**.
 
 ### sound-segments

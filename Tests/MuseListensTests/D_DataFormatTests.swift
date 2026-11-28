@@ -39,6 +39,16 @@ struct D_DataFormatTests {
         #expect(rows.count == 1 + 22)
     }
 
+    @Test("D1 labels 列は分類器の上位ラベルの JSON 配列（CSV では引用符で囲む）")
+    func labelsColumnInCSV() throws {
+        let rows = try TestSupport.readCSV(exported().files[0])
+        let i = try #require(rows[0].firstIndex(of: "labels"))
+        #expect(rows.dropFirst().allSatisfy { $0.count == rows[0].count })
+        #expect(rows[1][i] == #"[["speech",0.90],["music",0.35]]"#)
+        let parsed = try JSONDecoder().decode([LabelScore].self, from: Data(rows[1][i].utf8))
+        #expect(parsed == [LabelScore(label: "speech", confidence: 0.9), LabelScore(label: "music", confidence: 0.35)])
+    }
+
     @Test("D1 timestamp は ISO 8601（オフセット付き）")
     func logTimestamps() throws {
         let rows = try TestSupport.readCSV(exported().files[0])
@@ -137,6 +147,26 @@ struct D_DataFormatTests {
         sqlite3_finalize(stmt)
     }
 
+    @Test("D4 labels 列は DB にも JSON 文字列で入り、SQLite の json 関数で引ける")
+    func labelsColumnInDB() throws {
+        let dir = TestSupport.tempDir()
+        let store = try Store(url: dir.appendingPathComponent("db.sqlite"))
+        store.append(TestSupport.record(0, overall: 60, classDB: [.voice: 60], dominant: "voice"))
+        store.flush()
+
+        var db: OpaquePointer?
+        sqlite3_open(dir.appendingPathComponent("db.sqlite").path, &db)
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        sqlite3_prepare_v2(db, """
+            SELECT json_extract(j.value,'$[1]') FROM samples, json_each(samples.labels) AS j
+            WHERE json_extract(j.value,'$[0]') = 'music'
+            """, -1, &stmt, nil)
+        defer { sqlite3_finalize(stmt) }
+        #expect(sqlite3_step(stmt) == SQLITE_ROW)
+        #expect(sqlite3_column_double(stmt, 0) == 0.35)
+    }
+
     @Test("D4.2 1分ごとのチェックポイントのあとは、本体ファイルだけをコピーしても記録が読める")
     func mainFileAloneIsReadableAfterCheckpoint() throws {
         let dir = TestSupport.tempDir()
@@ -178,11 +208,46 @@ struct D_DataFormatTests {
         sqlite3_close(db)
 
         _ = try Store(url: url)
+        try expectMovedAside(url, from: 1)
+    }
+
+    @Test("D4/N2 v2 から v3 へ: 旧 samples は samples_v2 に退避され、新しい表には labels 列がある")
+    func migrationFromV2() throws {
+        let url = TestSupport.tempDir().appendingPathComponent("db.sqlite")
+        var db: OpaquePointer?
+        sqlite3_open(url.path, &db)
+        sqlite3_exec(db, """
+            CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO meta VALUES('schema_version','2');
+            CREATE TABLE samples(ts INTEGER PRIMARY KEY, top_label TEXT);
+            INSERT INTO samples VALUES(1, 'speech');
+            CREATE TABLE events(id INTEGER PRIMARY KEY);
+            """, nil, nil, nil)
+        sqlite3_close(db)
+
+        _ = try Store(url: url)
+        try expectMovedAside(url, from: 2)
 
         sqlite3_open(url.path, &db)
         defer { sqlite3_close(db) }
         var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "SELECT count(*) FROM samples_v1", -1, &stmt, nil)
+        var cols: [String] = []
+        sqlite3_prepare_v2(db, "PRAGMA table_info(samples)", -1, &stmt, nil)
+        while sqlite3_step(stmt) == SQLITE_ROW { cols.append(String(cString: sqlite3_column_text(stmt, 1))) }
+        sqlite3_finalize(stmt)
+        #expect(cols.contains("labels"))
+        sqlite3_prepare_v2(db, "SELECT value FROM meta WHERE key='schema_version'", -1, &stmt, nil)
+        #expect(sqlite3_step(stmt) == SQLITE_ROW && String(cString: sqlite3_column_text(stmt, 0)) == "3")
+        sqlite3_finalize(stmt)
+    }
+
+    private func expectMovedAside(_ url: URL, from version: Int) throws {
+        var db: OpaquePointer?
+
+        sqlite3_open(url.path, &db)
+        defer { sqlite3_close(db) }
+        var stmt: OpaquePointer?
+        sqlite3_prepare_v2(db, "SELECT count(*) FROM samples_v\(version)", -1, &stmt, nil)
         #expect(sqlite3_step(stmt) == SQLITE_ROW && sqlite3_column_int(stmt, 0) == 1)
         sqlite3_finalize(stmt)
         sqlite3_prepare_v2(db, "SELECT count(*) FROM samples", -1, &stmt, nil)
