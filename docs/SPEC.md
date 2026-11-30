@@ -42,6 +42,18 @@ GitHub Actions でも push のたびに実行します。
 | F4.3 | 小さなファイル（数KB） | 30分ぶんの記録があっても 8KB 未満 |
 | F4.4 | 約1分間隔で更新 | 手動確認（`updated_at` が1分ごとに進む） |
 
+### F5 入力デバイスを見失っても止まり続けない（Issue #7）
+
+| ID | 要件 | テスト |
+| --- | --- | --- |
+| F5.1 | 入力デバイスが消えたら止め、戻ったら自動で監視を再開する | 消失で停止→デバイスが無い1時間は試行しない→戻ったら開き直し、音声が届いて running に戻る |
+| F5.2 | 開き直しは、デバイスの使える／使えないが反転した時だけ。通知の連射は合体させて1回にする | 消えたり現れたりの通知10回で開始は1回、状態の変わらない通知20回では何もしない |
+| F5.3 | 開けない状態が続いたら、間隔を空けて静かに待つ（連打しない） | 失敗が続くと 30秒・1分・2分・4分・8分・10分（以後10分）、1時間で12回未満 |
+| F5.4 | 復帰の成功は「一覧にある」「開けた」ではなく「音声バッファが実際に届いた」で判定する。動作中に音声が途絶えた場合も見失いとして扱う | 開けても5秒音が来なければ失敗、動作中に10秒途絶えたら見失いとして記録し再試行 |
+| F5.5 | 見失った時刻・理由・その時点で最後に使えていたデバイスが OS の一覧にあったかを記録する。既定の入力の切り替えは見失いとしない | 理由と一覧の有無の記録、切り替え時は1回だけ開き直す |
+| F5.6 | 消えたデバイスの UID を引いて返る `kAudioObjectUnknown` を「引けた」と誤認しない | エラーなしで Unknown が返る場合・エラーの場合は nil、実機の CoreAudio で存在しない UID は nil |
+| F5.7 | 状態ファイルに `input` 欄を出す | `state`・`lost_reason`・`listed_at_loss`・`attempts` が出る |
+
 ### D Muse向けのデータ形式
 
 | ID | 要件 | テスト |
@@ -69,6 +81,7 @@ GitHub Actions でも push のたびに実行します。
 | 項目 | 確認方法 |
 | --- | --- |
 | マイク入力 | メニューの状態表示に入力デバイス名が出る（Studio Display のマイクなど） |
+| 入力の消失と復帰（F5） | 監視中に入力デバイスを外す（または電源を切る）→ `state.json` の `input.state` が `lost`、`lost_at` と `listed_at_loss` が入る → 戻すと数秒で `running`、`monitoring: true` に戻る |
 | ログイン時起動 | `~/Applications` に置き、メニューの「ログイン時に起動」をオンにして再ログイン |
 | 実際の音での分類 | `MuseListens --analyze <録音>` で1秒ごとの結果を見る。誤りは `class-map.json` で直す |
 
@@ -198,7 +211,8 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 | キー | 内容 |
 | --- | --- |
 | `updated_at` | 書いた時刻。古ければMacが眠っているかアプリが止まっている |
-| `monitoring` `status` | 監視中か、状態の説明 |
+| `monitoring` `status` | 監視中か、状態の説明。`monitoring` は音声が実際に届いている時だけ true |
+| `input` | 入力デバイスの状態（下の表） |
 | `class_map` | 使用中の対応表の版 |
 | `current` | 最新の1秒（`as_of`, `dominant_class`, `overall_db`） |
 | `last_minute` | 直近60秒の `avg_db` `max_db` `max_peak_db` `dominant_class`（最多）、`class_seconds`（種類ごとの鳴っていた秒数） |
@@ -206,6 +220,29 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 | `presence` | `estimate`（`present` / `absent` / `unknown`）、`rule`、`minutes_since_activity` |
 | `today` | 今日の途中集計（`recorded_seconds`, `activity_seconds`, `first/last_activity_at`, `class_seconds`, `dominant_seconds`, `events`） |
 | `recent_events` | 直近1時間のイベント（最大5件、新しい順） |
+
+`input` 欄（Issue #7）。値が無い項目はキーごと省かれる。
+
+| キー | 内容 |
+| --- | --- |
+| `state` | `running`（音声が届いている）／`starting`（開いている途中）／`waiting`（開き直し待ち）／`lost`（見失っている） |
+| `device` `device_usable` | 既定の入力デバイス名と、今それが開ける見込みか（一覧にあり、生きていて、入力チャンネルがある） |
+| `lost_at` `lost_reason` | 最後に見失った時刻と理由。`not_listed`（既定の入力が無い／一覧から消えた）、`failed_to_start`（一覧にあるのに開けない）、`no_audio`（開けたのに音声が届かない、または途絶えた） |
+| `listed_at_loss` | 見失った時点で、最後に使えていたデバイスが OS の一覧にあったか（プラットフォーム側かアプリ側かの切り分け用） |
+| `recovered_at` | その見失いから復帰した時刻（まだなら無し） |
+| `attempts` `consecutive_failures` | 起動からの開始試行の回数と、続いている失敗の回数 |
+| `last_attempt_at` `next_attempt_at` `last_error` | 最後の試行、次の試行の予定、最後の失敗の内容 |
+
+### 入力デバイスの監視と復帰（Issue #7）
+
+- 対象はシステムの既定の入力デバイス。CoreAudio の `kAudioHardwarePropertyDevices` と `kAudioHardwarePropertyDefaultInputDevice` を監視し、
+  通知を取りこぼした場合に備えて1分ごとにも同じ確認をする
+- 開き直しは、使える／使えないが反転した時、既定の入力が別のデバイスに替わった時、AVAudioEngine の構成変更の時だけ。
+  2秒待って1回にまとめる。開き直すたびに AVAudioEngine を作り直す（見失ったデバイスを握ったままのエンジンを使い回さない）
+- 成功の判定は、開始後5秒以内に音声バッファが届くこと。動作中に10秒届かなければ見失いとして扱う
+- 失敗が続く間は、デバイスが一覧に見えている時だけ 30秒から倍々、最大10分間隔で再試行する。デバイスが見えない間は試さず、戻る（反転する）のを待つ
+- 音声処理（VoiceProcessingIO）は使っていない（AVAudioEngine の素の入力）。Studio Display で VPIO 使用時に入力がおかしくなる既知の問題は、直接は当たらない見込み
+- 見失いと復帰は、統合ログ（サブシステム `local.muse.muselistens`、カテゴリ `Monitor`）にも残る
 
 用途はMuse側のタイミング合わせと生活パターンの把握。生活ルーチンを指示する通知には使わない。
 

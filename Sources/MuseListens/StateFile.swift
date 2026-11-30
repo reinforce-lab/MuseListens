@@ -42,10 +42,30 @@ struct StateFile: Codable {
         var max_db: Double
     }
 
+    /// 入力デバイスの状態と、見失った時の記録（Issue #7）
+    struct Input: Codable, Equatable {
+        /// running / starting / waiting / lost
+        var state: String
+        var device: String?
+        var device_usable: Bool
+        var lost_at: String?
+        /// not_listed / failed_to_start / no_audio
+        var lost_reason: String?
+        /// 見失った時点で、最後に使えていたデバイスが OS の一覧にあったか
+        var listed_at_loss: Bool?
+        var recovered_at: String?
+        var attempts: Int
+        var consecutive_failures: Int
+        var last_attempt_at: String?
+        var next_attempt_at: String?
+        var last_error: String?
+    }
+
     var schema_version: Int
     var updated_at: String
     var monitoring: Bool
     var status: String
+    var input: Input?
     var class_map: String
     var current: Current
     var last_minute: LastMinute
@@ -56,7 +76,7 @@ struct StateFile: Codable {
 
     /// 今日の記録（DB）と画面側の状態から組み立てる。
     static func build(now: Date, store: Store, monitoring: Bool, status: String, current: SecondRecord?,
-                      classMapVersion: String = ClassMap.shared.version) -> StateFile {
+                      input: Input? = nil, classMapVersion: String = ClassMap.shared.version) -> StateFile {
         let nowTs = Int(now.timeIntervalSince1970)
         let day = TimeFormat.day.string(from: now)
         let (dayStart, dayEnd) = TimeFormat.dayRange(day)!
@@ -110,6 +130,7 @@ struct StateFile: Codable {
             updated_at: TimeFormat.iso.string(from: now),
             monitoring: monitoring,
             status: status,
+            input: input,
             class_map: classMapVersion,
             current: Current(
                 as_of: current.map { TimeFormat.iso.string(from: $0.timestamp) },

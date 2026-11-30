@@ -69,8 +69,15 @@ The database uses SQLite's WAL mode: recent writes sit in `muselistens.sqlite-wa
 
 1. Check `updated_at` first. If it is more than ~5 minutes old, the Mac is asleep or the app has stopped —
    treat everything else as stale and the user's presence as unknown.
-2. `presence.estimate`: `present` / `absent` / `unknown`.
-3. `last_minute` and `current` tell you what is happening right now (e.g. a lot of `voice` → maybe on a call;
+2. If `monitoring` is `false`, look at `status` and `input`. `input.state` = `lost` means the app lost its microphone
+   at `input.lost_at` (reason in `input.lost_reason`: `not_listed` = the device disappeared from macOS,
+   `failed_to_start` = macOS lists it but it could not be opened, `no_audio` = opened but no sound arrived).
+   The app retries by itself when the device comes back, and otherwise every 30 s → 10 min while macOS still lists it.
+   If it stays `lost` for a long time while the user is around, it is worth telling them once
+   (quitting and relaunching the app, or unplugging the display for 10 s, usually fixes it).
+   Seconds while the microphone was lost have no rows — that is a gap in recording, not silence.
+3. `presence.estimate`: `present` / `absent` / `unknown`.
+4. `last_minute` and `current` tell you what is happening right now (e.g. a lot of `voice` → maybe on a call;
    wait for a pause before interrupting).
 
 ## 4. Formats
@@ -125,6 +132,8 @@ mechanical ≥ 50 dB for 5 s+, other ≥ 60 dB for 3 s+.
   "updated_at": "2026-11-28T09:14:54+09:00",
   "monitoring": true,
   "status": "…",
+  "input": { "state": "running", "device": "Studio Display Microphone", "device_usable": true, "attempts": 1,
+             "consecutive_failures": 0 },
   "class_map": "builtin-1",
   "current": { "as_of": "…", "dominant_class": "voice", "overall_db": 61.2 },
   "last_minute": { "seconds": 60, "avg_db": 58.0, "max_db": 65.1, "max_peak_db": 79.0,
