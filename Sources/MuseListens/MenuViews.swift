@@ -18,6 +18,7 @@ struct MenuBarLabel: View {
 
 struct MenuContentView: View {
     @ObservedObject var monitor: Monitor
+    @ObservedObject var bgm: BGMController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -99,6 +100,11 @@ struct MenuContentView: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("ログイン時に起動", isOn: $monitor.launchAtLogin).font(.callout)
             HStack {
+                Button("BGM プレイヤー") { bgm.showPlayer() }
+                Text(bgmText).font(.caption).foregroundStyle(.secondary)
+            }
+            .font(.callout)
+            HStack {
                 Button("今日のCSVを書き出す") {
                     if let url = monitor.exportToday() {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -116,6 +122,16 @@ struct MenuContentView: View {
                 Button("終了") { NSApp.terminate(nil) }
             }
             .font(.callout)
+        }
+    }
+
+    private var bgmText: String {
+        switch bgm.playerState {
+        case .notLoaded: return ""
+        case .noMedia: return "番組を選んでください"
+        case .playing: return "再生中"
+        case .paused: return "一時停止中"
+        case .ducked: return "ダッキング中"
         }
     }
 

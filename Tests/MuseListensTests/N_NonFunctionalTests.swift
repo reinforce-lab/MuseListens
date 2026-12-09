@@ -45,11 +45,16 @@ struct N_NonFunctionalTests {
         return try files.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8)) }
     }
 
-    @Test("N3 記録はローカルのみ: ネットワーク送信に使うAPIがソースに無い")
+    @Test("N3 記録はローカルのみ: ネットワーク送信に使うAPIがソースに無い（BGM プレイヤーが NHK のページを読むのだけは例外）")
     func noNetworking() throws {
-        let forbidden = ["URLSession", "URLRequest", "import Network", "NWConnection", "CFNetwork", "WebSocket"]
+        let forbidden = ["URLSession", "import Network", "NWConnection", "CFNetwork", "WebSocket", "XMLHttpRequest", "fetch("]
         for (name, src) in try appSources() {
             for f in forbidden { #expect(!src.contains(f), "\(name) に \(f)") }
+            // 外部のページを読むのは BGM プレイヤー（WKWebView）だけ。開けるのは NHK のページだけ（F6.6）
+            if name != "BGMPlayer.swift" {
+                #expect(!src.contains("import WebKit"), "\(name) に import WebKit")
+                #expect(!src.contains("URLRequest"), "\(name) に URLRequest")
+            }
         }
     }
 

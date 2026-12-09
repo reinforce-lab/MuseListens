@@ -61,11 +61,36 @@ struct StateFile: Codable {
         var last_error: String?
     }
 
+    /// BGM プレイヤーとダッキングの状態（Issue #8）。プレイヤーを開いていない時も、許可の状態などを出す
+    struct BGM: Codable, Equatable {
+        /// not_loaded / no_media / playing / paused / ducked
+        var player: String
+        var episode: String?
+        var position_s: Double?
+        var page_url: String?
+        var ducking: Bool
+        var ducked_at: String?
+        /// key / voice
+        var last_trigger: String?
+        var resume_at: String?
+        var key_held: Bool
+        var trigger_key: String
+        /// granted / not_granted（入力監視）
+        var key_permission: String
+        var key_permission_help: String?
+        var voice_starts_duck: Bool
+        var voice_cooldown_until: String?
+        var ducks_since_launch: Int
+        var last_resume_at: String?
+        var last_resume_ok: Bool?
+    }
+
     var schema_version: Int
     var updated_at: String
     var monitoring: Bool
     var status: String
     var input: Input?
+    var bgm: BGM?
     var class_map: String
     var current: Current
     var last_minute: LastMinute
@@ -76,7 +101,7 @@ struct StateFile: Codable {
 
     /// 今日の記録（DB）と画面側の状態から組み立てる。
     static func build(now: Date, store: Store, monitoring: Bool, status: String, current: SecondRecord?,
-                      input: Input? = nil, classMapVersion: String = ClassMap.shared.version) -> StateFile {
+                      input: Input? = nil, bgm: BGM? = nil, classMapVersion: String = ClassMap.shared.version) -> StateFile {
         let nowTs = Int(now.timeIntervalSince1970)
         let day = TimeFormat.day.string(from: now)
         let (dayStart, dayEnd) = TimeFormat.dayRange(day)!
@@ -131,6 +156,7 @@ struct StateFile: Codable {
             monitoring: monitoring,
             status: status,
             input: input,
+            bgm: bgm,
             class_map: classMapVersion,
             current: Current(
                 as_of: current.map { TimeFormat.iso.string(from: $0.timestamp) },

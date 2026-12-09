@@ -54,6 +54,18 @@ GitHub Actions でも push のたびに実行します。
 | F5.6 | 消えたデバイスの UID を引いて返る `kAudioObjectUnknown` を「引けた」と誤認しない | エラーなしで Unknown が返る場合・エラーの場合は nil、実機の CoreAudio で存在しない UID は nil |
 | F5.7 | 状態ファイルに `input` 欄を出す | `state`・`lost_reason`・`listed_at_loss`・`attempts` が出る |
 
+### F6 BGM ダッキング（Issue #8）
+
+| ID | 要件 | テスト |
+| --- | --- | --- |
+| F6.1 | 主トリガー: 口述入力のキーを押した瞬間に短くフェードアウトして一時停止。離したら猶予（既定2秒、設定可）のあとフェードイン再開。再押下で猶予はリセット。本人が止めている時は何もしない | 押下で下げる／押している間は戻さない／離して2秒で戻す／再押下で最後に離した時から数える／再生していない時は何もしない |
+| F6.2 | 声分類: 下げている最中に本人の声があれば、声が止んでから2秒は再開しない。**声だけで下げるのは既定で off**（2026-12-09 の実機確認で、BGM の解説の声と、タイピング音＋解説の重なりを「声」と取り違えたため）。on にした場合は、声が2秒続いたら下げ、音楽が主体の秒や小さい声では下げず、止めたとたん声も止んだら BGM 自体の声とみなしてすぐ戻し、しばらく声では下げない | 既定では声が60秒続いても下げない、離したあとの声で再開を延ばす、（on の時）声の判定・往復の会話・音楽主体で下がらない・ラジオの声の見分けと休み |
+| F6.3 | キーと声は組み合わさる | キーで下げている間の声が、離した後の再開を後ろへずらす |
+| F6.4 | 対象キーは設定で変えられる（初期値は右 Control）。左右を区別し、オートリピートは無視 | キーの読み替え |
+| F6.5 | 設定は `bgm.json`（番組ページの URL を貼り替えられる）。足りない項目は既定値 | 読み書きと既定値 |
+| F6.6 | プレイヤーが開くのは NHK のページだけ | 許可するホストの判定 |
+| F6.7 | 状態ファイルに `bgm` 欄（プレイヤーの状態・ダッキング中か・最後のトリガー・入力監視の許可） | `player`・`ducking`・`last_trigger`・`key_permission` が出る |
+
 ### D Muse向けのデータ形式
 
 | ID | 要件 | テスト |
@@ -73,7 +85,7 @@ GitHub Actions でも push のたびに実行します。
 | --- | --- | --- |
 | N1 | 計算負荷が小さい／データ量は1日数MB級（`labels` 追加後は、毎秒5件が埋まる最悪の場合で CSV・DB それぞれ約20MB/日まで。#5 で相談のうえ、キー名を省いた詰めた形にした） | 60秒の音声を10秒未満で処理（実測は1秒未満）、最悪の場合の秒データが CSV 20MB/日・DB 22MB/日以下（実測 CSV 205・DB 235 バイト/行） |
 | N2 | スキーマに版を持たせる（互換維持は必須でない） | schema_version の存在、全CSV行への記入、DBの退避（D4） |
-| N3 | 記録はローカルのみ、クラウド送信なし | ネットワーク送信のAPI（`URLSession`・`Network` 等）がソースに無い |
+| N3 | 記録はローカルのみ、クラウド送信なし。例外は BGM プレイヤーが NHK のページを読むことだけで、記録したデータはページへ渡さない | ネットワーク送信のAPI（`URLSession`・`Network`・`WebSocket`・`fetch` 等）がソースに無い。`WebKit`・`URLRequest` を使うのは `BGMPlayer.swift` だけ（開けるホストは F6.6） |
 | N4 | 日次ファイルを自動削除しない | ファイル削除のAPI（`removeItem` 等）や `DELETE FROM` がソースに無い |
 
 ### 手動確認（実機）
@@ -81,6 +93,7 @@ GitHub Actions でも push のたびに実行します。
 | 項目 | 確認方法 |
 | --- | --- |
 | マイク入力 | メニューの状態表示に入力デバイス名が出る（Studio Display のマイクなど） |
+| BGM ダッキング（F6） | メニュー「BGM プレイヤー」で番組を再生 → 右 Control を押して話す → 音楽が下がる → 離して2秒後に戻る。MuseListens の記録（`overall_db` と `labels` の `music`）で下がって戻ったことを確かめる。`state.json` の `bgm` が `ducked` → `playing` |
 | 入力の消失と復帰（F5） | 監視中に入力デバイスを外す（または電源を切る）→ `state.json` の `input.state` が `lost`、`lost_at` と `listed_at_loss` が入る → 戻すと数秒で `running`、`monitoring: true` に戻る |
 | ログイン時起動 | `~/Applications` に置き、メニューの「ログイン時に起動」をオンにして再ログイン |
 | 実際の音での分類 | `MuseListens --analyze <録音>` で1秒ごとの結果を見る。誤りは `class-map.json` で直す |
@@ -243,6 +256,31 @@ SoundAnalysis のラベル（約300種）を、データフォルダの `class-m
 - 失敗が続く間は、デバイスが一覧に見えている時だけ 30秒から倍々、最大10分間隔で再試行する。デバイスが見えない間は試さず、戻る（反転する）のを待つ
 - 音声処理（VoiceProcessingIO）は使っていない（AVAudioEngine の素の入力）。Studio Display で VPIO 使用時に入力がおかしくなる既知の問題は、直接は当たらない見込み
 - 見失いと復帰は、統合ログ（サブシステム `local.muse.muselistens`、カテゴリ `Monitor`）にも残る
+
+`bgm` 欄（Issue #8）。値が無い項目はキーごと省かれる。
+
+| キー | 内容 |
+| --- | --- |
+| `player` | `not_loaded`（プレイヤー未起動）／`no_media`（番組を選んでいない）／`playing`／`paused`（本人が止めている）／`ducked`（ダッキングで止めている） |
+| `episode` `position_s` `page_url` | 番組名、再生位置（秒）、開いているページ |
+| `ducking` `ducked_at` `last_trigger` `resume_at` | ダッキング中か、下げた時刻、最後に下げたトリガー（`key` / `voice`）、再開の予定 |
+| `key_held` `trigger_key` | キーを押している最中か、対象キー |
+| `key_permission` `key_permission_help` | 入力監視の許可（`granted` / `not_granted`）と、未許可の時の取り方 |
+| `voice_starts_duck` `voice_cooldown_until` | 声だけでも下げるか（既定 false）、BGM の声を誤検出したあと声で下げるのを休ませている期限 |
+| `ducks_since_launch` `last_resume_at` `last_resume_ok` | 起動からのダッキング回数、最後の再開の時刻と、再生位置が実際に進んだか |
+
+### BGM ダッキング（Issue #8）
+
+- プレイヤーはアプリ内の WKWebView（メニュー「BGM プレイヤー」）。番組ページの URL は画面の欄か `bgm.json` の `page_url` で貼り替える。開けるのは NHK（`nhk.or.jp` / `nhk.jp`）のページだけ
+- メディア要素は、同一オリジンの iframe を全部たどって `video` / `audio` を探す（聞き逃しは 2段の iframe の中の video.js の `<video>`）。見つからない時は、全フレームの最初に入れた `play()` のフックで拾った要素を使う
+- `mediaTypesRequiringUserActionForPlayback = []`（ホストからの再開にユーザー操作を要求しない）
+- 主トリガーは CGEventTap（読み取り専用）でキーの押下・解放だけを見る。キーの内容は保存も送信もしない。「入力監視」の許可が要り、未許可の時はプレイヤー画面と `state.json` の `bgm.key_permission` に出る
+- 下げる: 0.5秒でフェードアウトして一時停止（位置は保持）。戻す: 2秒でフェードイン。再開のあと再生位置が6秒以内に進んだかを確かめ、`last_resume_ok` に残す
+- 「本人の声」の判定: 主体が `voice`、声のレベル 50 dB 以上、音楽系ラベルの確からしさ 0.5 未満の秒。下げている最中にこれがあれば、声が止んでから `voice_hold_seconds` は再開しない
+- 声だけで下げる（`voice_starts_duck`）は既定で off。実機で、BGM の解説の声（声 55〜60 dB、音楽の確からしさ 0.47 前後）や、タイピング音と解説の重なり（speech 0.84・typing 0.6）を本人の声と取り違えて止まった。音の分類だけでは誰の声かは分からない（話者の識別は別の仕組みが要る）。on にした場合は、声が2秒続いたら下げ、声で下げたあと3秒（＋分類の遅れ2.5秒）のうちに本人の声が続かなければ BGM の声だったとみなしてすぐ戻し、声で下げるのを2分休ませる（誤検出のたびに倍、最大20分）
+- 設定（`bgm.json`）: `page_url`、`trigger_key`（`right_control` などの修飾キー名か `keycode:<数値>`）、`key_release_grace_seconds`（2）、`voice_hold_seconds`（2）、`fade_out_seconds`（0.5）、`fade_in_seconds`（2）、`voice_starts_duck`（false）、`voice_min_db`（50）、`voice_min_seconds`（2）。起動時に今の項目名で書き直す（古い項目は落ちる）
+- ダッキングの開始・終了は統合ログ（サブシステム `local.muse.muselistens`、カテゴリ `BGM`）に残る
+- BGM はスピーカーから鳴るので、MuseListens の記録には音楽として入る（`labels` の `music` など）。分類・CSV・記録の仕組みは変えていない
 
 用途はMuse側のタイミング合わせと生活パターンの把握。生活ルーチンを指示する通知には使わない。
 

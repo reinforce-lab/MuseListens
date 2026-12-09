@@ -132,7 +132,9 @@ syllable-like envelopes); no microphone or recordings are needed. CI runs them o
 ## Privacy
 
 - No raw audio is written anywhere — the pipeline keeps one second of running sums, then discards it.
-- No network code. Data stays on your Mac until you choose to hand files to your agent.
+- No network code for your data. Data stays on your Mac until you choose to hand files to your agent.
+  The one exception is the optional BGM player, which loads NHK radio on-demand pages (and nothing else) to play music;
+  nothing recorded is sent to them. Key-based ducking watches only whether the configured key is pressed.
 - The lifelog is more revealing than a loudness log; treat the data folder like any personal record.
 
 ## License
