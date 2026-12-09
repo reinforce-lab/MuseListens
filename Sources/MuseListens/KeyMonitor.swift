@@ -8,7 +8,7 @@ import OSLog
 final class KeyMonitor {
     enum Permission: String { case granted, notGranted = "not_granted" }
 
-    private let logger = Logger(subsystem: Config.subsystem, category: "BGM")
+    private let logger = Logger(subsystem: Config.subsystem, category: "Ducking")
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var key: TriggerKey

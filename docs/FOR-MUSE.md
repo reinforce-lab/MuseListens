@@ -77,14 +77,10 @@ The database uses SQLite's WAL mode: recent writes sit in `muselistens.sqlite-wa
    (quitting and relaunching the app, or unplugging the display for 10 s, usually fixes it).
    Seconds while the microphone was lost have no rows — that is a gap in recording, not silence.
 3. `presence.estimate`: `present` / `absent` / `unknown`.
-4. `bgm` (when the user plays background radio inside MuseListens): `player` = `playing` / `paused` / `ducked`.
-   `ducked` means the app paused the music because the user is talking (`last_trigger` = `key`: the dictation
-   key was pressed; `voice`: only if the user turned on `voice_starts_duck`). It resumes by itself about 2 s after
-   the key is released, or about 2 s after the user stops talking.
-   Music from this player is recorded like any other sound (`music` in `labels`), so a stretch of `music`
-   while `bgm.player` was `playing` is the user's background radio, not someone else's noise.
-   If `bgm.key_permission` is `not_granted`, key-based ducking is off until the user allows
-   "Input Monitoring" for MuseListens (`key_permission_help` says where).
+4. `ducking`: while the user holds the dictation key (`trigger_key`, right Control by default), the app lowers the
+   Mac's output volume (`state` = `ducked`) and restores it about 2 s after the key is released. So a dip in the
+   user's music around that time is the app's doing, not the user's. If `key_permission` is `not_granted`, this is
+   off until the user allows "Input Monitoring" for MuseListens (`key_permission_help` says where).
 5. `last_minute` and `current` tell you what is happening right now (e.g. a lot of `voice` → maybe on a call;
    wait for a pause before interrupting).
 
@@ -142,9 +138,9 @@ mechanical ≥ 50 dB for 5 s+, other ≥ 60 dB for 3 s+.
   "status": "…",
   "input": { "state": "running", "device": "Studio Display Microphone", "device_usable": true, "attempts": 1,
              "consecutive_failures": 0 },
-  "bgm": { "player": "ducked", "episode": "…", "position_s": 110.1, "ducking": true,
-           "ducked_at": "…", "last_trigger": "key", "key_held": true, "trigger_key": "right_control",
-           "key_permission": "granted", "voice_starts_duck": false, "ducks_since_launch": 3 },
+  "ducking": { "state": "idle", "key_held": false, "trigger_key": "right_control", "key_permission": "granted",
+               "output_device": "…", "output_volume": 0.31, "volume_controllable": true, "ducks_since_launch": 3,
+               "last_restore": "restored" },
   "class_map": "builtin-1",
   "current": { "as_of": "…", "dominant_class": "voice", "overall_db": 61.2 },
   "last_minute": { "seconds": 60, "avg_db": 58.0, "max_db": 65.1, "max_peak_db": 79.0,

@@ -15,8 +15,8 @@ final class Monitor: ObservableObject {
     }
 
     private let logger = Logger(subsystem: Config.subsystem, category: "Monitor")
-    /// BGM ダッキング（副トリガーへ1秒レコードを渡し、state.json に状態を出す）
-    weak var bgm: BGMController?
+    /// 音声入力キーでのダッキング（state.json に状態を出す）
+    weak var ducking: DuckingManager?
     /// 開き直すたびに作り直す（見失ったデバイスを握ったままのエンジンを使い回さない）
     private var engine: AVAudioEngine?
     private var recovery = InputRecovery()
@@ -74,12 +74,12 @@ final class Monitor: ObservableObject {
         let status = statusMessage
         let current = current
         let input = inputState()
-        let bgmState = bgm?.stateForFile()
+        let duckingState = ducking?.stateForFile()
         stateQueue.async { [logger] in
             store.checkpoint()  // 本体ファイルだけを読む人にも、約1分遅れで記録が見えるように
             do {
                 try StateFile.build(now: Date(), store: store, monitoring: monitoring, status: status, current: current,
-                                    input: input, bgm: bgmState).write()
+                                    input: input, ducking: duckingState).write()
             } catch {
                 logger.error("state write failed: \(error.localizedDescription, privacy: .public)")
             }
@@ -288,7 +288,6 @@ final class Monitor: ObservableObject {
     private func handle(_ r: SecondRecord) {
         current = r
         store?.append(r)
-        bgm?.handleSecond(r)
         for e in detector.feed(r) {
             store?.insert(e)
             recentEvents.insert(e, at: 0)

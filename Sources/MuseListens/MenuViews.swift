@@ -18,7 +18,7 @@ struct MenuBarLabel: View {
 
 struct MenuContentView: View {
     @ObservedObject var monitor: Monitor
-    @ObservedObject var bgm: BGMController
+    @ObservedObject var ducking: DuckingManager
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -100,10 +100,12 @@ struct MenuContentView: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("ログイン時に起動", isOn: $monitor.launchAtLogin).font(.callout)
             HStack {
-                Button("BGM プレイヤー") { bgm.showPlayer() }
-                Text(bgmText).font(.caption).foregroundStyle(.secondary)
+                Image(systemName: ducking.phase == .idle ? "speaker.wave.2" : "speaker.wave.1")
+                Text(ducking.statusText).font(.caption).foregroundStyle(ducking.keyPermission == .granted ? Color.secondary : Color.orange)
+                if ducking.keyPermission != .granted {
+                    Button("入力監視の設定") { ducking.openPermissionSettings() }.font(.caption)
+                }
             }
-            .font(.callout)
             HStack {
                 Button("今日のCSVを書き出す") {
                     if let url = monitor.exportToday() {
@@ -122,16 +124,6 @@ struct MenuContentView: View {
                 Button("終了") { NSApp.terminate(nil) }
             }
             .font(.callout)
-        }
-    }
-
-    private var bgmText: String {
-        switch bgm.playerState {
-        case .notLoaded: return ""
-        case .noMedia: return "番組を選んでください"
-        case .playing: return "再生中"
-        case .paused: return "一時停止中"
-        case .ducked: return "ダッキング中"
         }
     }
 

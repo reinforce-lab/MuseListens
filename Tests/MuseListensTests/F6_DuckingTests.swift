@@ -2,19 +2,13 @@ import Foundation
 import Testing
 @testable import MuseListens
 
-/// F6: BGM ダッキング（Issue #8）
-@Suite("F6 BGM ダッキング")
+/// F6: 音声入力のキーで、システムの出力音量を下げる（#8 → #10）
+@Suite("F6 ダッキング（システムの出力音量）")
 struct F6_DuckingTests {
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
 
-    func playing() -> DuckingController {
-        var d = DuckingController()
-        d.setPlayerPlaying(true)
-        return d
-    }
-
-    /// 1秒ごとに tick を回し、resume が出た時刻を返す。
+    /// 0.5秒ごとに tick を回し、resume が出た時刻を返す。
     func resumeTime(_ d: inout DuckingController, from: Double, to: Double) -> Double? {
         var s = from
         while s <= to {
@@ -24,17 +18,10 @@ struct F6_DuckingTests {
         return nil
     }
 
-    func voiceRecord(db: Double = 62, music: Double = 0.1, dominant: String = "voice") -> SecondRecord {
-        SecondRecord(timestamp: t0, overallDB: db, peakDB: db + 10, classDB: [.voice: db], dominantClass: dominant,
-                     confidence: 0.9, topLabel: "speech", topLabelConfidence: 0.9, crestDB: 5,
-                     labels: [LabelScore(label: "speech", confidence: 0.9), LabelScore(label: "music", confidence: music)],
-                     classMapVersion: "t")
-    }
-
-    @Test("F6.1 キーを押した瞬間に下げ、離して2秒後に戻す")
+    @Test("F6.1 キーを押した瞬間に下げ、押している間は下げたまま、離して2秒後に戻す")
     func keyPressDucksAndResumesAfterGrace() {
-        var d = playing()
-        #expect(d.keyDown(now: at(0)) == [.duck(.key)])
+        var d = DuckingController()
+        #expect(d.keyDown(now: at(0)) == [.duck])
         #expect(d.ducked)
         #expect(resumeTime(&d, from: 0, to: 30) == nil, "押している間は戻さない")
         #expect(d.keyUp(now: at(30)).isEmpty)
@@ -42,96 +29,55 @@ struct F6_DuckingTests {
         #expect(!d.ducked)
     }
 
-    @Test("F6.1 猶予中に再び押すと猶予はリセットされ、最後に離した時から数える（猶予は設定で変えられる）")
+    @Test("F6.1 待っている間にまた押したら待ちはリセットされ、最後に離した時から数える")
     func repressResetsGrace() {
-        var d = playing()
-        d.grace = 10
+        var d = DuckingController()
         _ = d.keyDown(now: at(0)); _ = d.keyUp(now: at(3))
-        #expect(resumeTime(&d, from: 3, to: 9) == nil)
-        #expect(d.keyDown(now: at(9)).isEmpty, "ダッキング中の再押下は下げ直さない")
-        _ = d.keyUp(now: at(12))
-        #expect(resumeTime(&d, from: 12, to: 40) == 22)
+        #expect(d.tick(now: at(4)).isEmpty)
+        #expect(d.keyDown(now: at(4)).isEmpty, "下げている最中の再押下は下げ直さない")
+        #expect(resumeTime(&d, from: 4, to: 10) == nil)
+        _ = d.keyUp(now: at(10))
+        #expect(resumeTime(&d, from: 10, to: 30) == 12)
     }
 
-    @Test("F6.2 既定では声だけでは下げない（BGM の解説の声やタイピング音を声と取り違えるため）")
-    func voiceAloneDoesNotDuckByDefault() {
-        var d = playing()
-        for s in 0..<60 { #expect(d.second(isUserVoice: true, at: at(Double(s)), now: at(Double(s))).isEmpty) }
+    @Test("F6.1 待ち時間は設定で変えられる（0 なら離してすぐ戻す）")
+    func graceIsConfigurable() {
+        var d = DuckingController()
+        d.grace = 0
+        _ = d.keyDown(now: at(0)); _ = d.keyUp(now: at(1))
+        #expect(d.tick(now: at(1)) == [.resume])
+    }
+
+    @Test("F6.2 下げている最中に本人が音量を触ったら、取りやめて戻さない")
+    func cancelDoesNotResume() {
+        var d = DuckingController()
+        _ = d.keyDown(now: at(0))
+        d.cancel()
+        _ = d.keyUp(now: at(1))
+        #expect(resumeTime(&d, from: 1, to: 30) == nil)
+        #expect(OutputVolume.userAdjusted(current: 0.5, expected: 0.1))
+        #expect(!OutputVolume.userAdjusted(current: 0.101, expected: 0.1), "読み直しの小さな丸め誤差は本人の操作とみなさない")
+    }
+
+    @Test("F6.2 出力の音量を変えられない時は下げない")
+    func disabledDoesNotDuck() {
+        var d = DuckingController()
+        d.setEnabled(false)
+        #expect(d.keyDown(now: at(0)).isEmpty)
         #expect(!d.ducked)
     }
 
-    @Test("F6.2 キーを離したあとも話し続けている間は戻さず、声が止んでから2秒後に戻す")
-    func voiceHoldsWhileDucked() {
-        var d = playing()
-        _ = d.keyDown(now: at(0)); _ = d.keyUp(now: at(5))
-        for s in 6...12 { _ = d.second(isUserVoice: true, at: at(Double(s - 1)), now: at(Double(s))) }
-        #expect(resumeTime(&d, from: 5, to: 30) == 14)
-    }
-
-    @Test("F6.1 再生していない時（本人が止めている時）は、キーを押しても何もしない")
-    func noDuckWhenNotPlaying() {
-        var d = DuckingController()
-        #expect(d.keyDown(now: at(0)).isEmpty)
-        _ = d.keyUp(now: at(1))
-        #expect(resumeTime(&d, from: 1, to: 30) == nil)
-    }
-
-    @Test("F6.2 声だけでも下げる設定では、声が2秒続いたら下げ、声が止んでから2秒後に戻す（往復で上げ下げしない）")
-    func voiceTrigger() {
-        var d = playing()
-        d.voiceStartsDuck = true
-        #expect(d.second(isUserVoice: true, at: at(0), now: at(1)).isEmpty)
-        #expect(d.second(isUserVoice: true, at: at(1), now: at(2)) == [.duck(.voice)])
-        // 止めたあとも本人が話し続ける（会話の往復）
-        for s in stride(from: 3.0, through: 20, by: 1) {
-            let talking = Int(s) % 4 != 0  // 時々途切れる
-            _ = d.second(isUserVoice: talking, at: at(s - 1), now: at(s))
-            #expect(d.tick(now: at(s)).isEmpty, "\(s) 秒で戻ってしまった")
-        }
-        // 最後の声は 19 秒の時点（at 18）→ 21 秒に戻る
-        #expect(resumeTime(&d, from: 20, to: 60) == 21)
-    }
-
-    @Test("F6.2 BGM（音楽が主体の秒）や小さい声では下がらない")
-    func musicDoesNotTrigger() {
-        #expect(DuckingController.isUserVoice(voiceRecord(), minDB: 50))
-        #expect(!DuckingController.isUserVoice(voiceRecord(music: 0.8), minDB: 50), "音楽の確からしさが高い")
-        #expect(!DuckingController.isUserVoice(voiceRecord(dominant: "other"), minDB: 50), "主体が声でない")
-        #expect(!DuckingController.isUserVoice(voiceRecord(db: 45), minDB: 50), "声が小さい")
-        var d = playing()
-        d.voiceStartsDuck = true
-        for s in 0..<30 {
-            let r = voiceRecord(music: 0.85)
-            #expect(d.second(isUserVoice: DuckingController.isUserVoice(r, minDB: 50), at: at(Double(s)), now: at(Double(s))).isEmpty)
-        }
-    }
-
-    @Test("F6.2 声で下げたのに止めたとたん声が止んだら、BGM 自体の声とみなしてすぐ戻し、しばらく声では下げない")
-    func radioSpeechIsNotUserVoice() {
-        var d = playing()
-        d.voiceStartsDuck = true
-        d.voiceHold = 10
-        _ = d.second(isUserVoice: true, at: at(0), now: at(1))
-        #expect(d.second(isUserVoice: true, at: at(1), now: at(2)) == [.duck(.voice)])
-        // 止めた後の秒には声が無い（分類の遅れで、止める前の秒が1つ来る）
-        _ = d.second(isUserVoice: true, at: at(1.5), now: at(3))
-        for s in 4...7 { _ = d.second(isUserVoice: false, at: at(Double(s - 1)), now: at(Double(s))) }
-        let r = resumeTime(&d, from: 3, to: 12)
-        #expect(r != nil && r! < 12, "声の猶予（10秒）を待たずに戻す: \(String(describing: r))")
-        #expect(d.falseVoiceTriggers == 1)
-        // 休みの間は、声が続いても下げない
-        for s in 10...60 { #expect(d.second(isUserVoice: true, at: at(Double(s)), now: at(Double(s))).isEmpty) }
-        // キーは効く
-        #expect(d.keyDown(now: at(61)) == [.duck(.key)])
-    }
-
-    @Test("F6.3 キーで下げている間の声は、離した後の再開を後ろへずらす")
-    func keyAndVoiceCombine() {
-        var d = playing()
-        _ = d.keyDown(now: at(0))
-        _ = d.keyUp(now: at(5))
-        _ = d.second(isUserVoice: true, at: at(6), now: at(7))
-        #expect(resumeTime(&d, from: 6, to: 30) == 9)
+    @Test("F6.3 フェードは細かい刻みで直線的に動き、最後は目標の値になる")
+    func rampIsLinearAndSmooth() {
+        let r = OutputVolume.ramp(from: 0.5, to: 0.1, duration: 0.4, interval: 0.03)
+        #expect(r.count == 13)
+        #expect(abs(r.last! - 0.1) < 1e-9)
+        let steps = zip([0.5] + r, r).map { $1 - $0 }
+        #expect(steps.allSatisfy { abs($0 - steps[0]) < 1e-9 }, "刻みが一定（直線）")
+        #expect(steps.allSatisfy { abs($0) <= 0.035 }, "1段の変化が小さい（ガクッと変わらない）")
+        let up = OutputVolume.ramp(from: 0.1, to: 0.5, duration: 1.5, interval: 0.03)
+        #expect(up.count == 50 && abs(up.last! - 0.5) < 1e-9)
+        #expect(OutputVolume.ramp(from: 0.3, to: 0.6, duration: 0) == [0.6])
     }
 
     @Test("F6.4 キーの読み替え: 右 Control は左右を区別し、オートリピートは無視する")
@@ -149,47 +95,57 @@ struct F6_DuckingTests {
         #expect(TriggerKey.parse("fn") != nil)
     }
 
-    @Test("F6.5 設定ファイル: 足りない項目は既定値、初期キーは右 Control、URL は貼り替えられる")
+    @Test("F6.5 設定ファイル: 既定値、足りない項目の補完、#8 の bgm.json からの引き継ぎ")
     func settingsFile() throws {
-        let url = TestSupport.tempDir().appendingPathComponent("bgm.json")
-        // 古い版の項目（grace_seconds / voice_trigger）は読まず、今の既定値になる
-        try Data(#"{"page_url":"https://www.nhk.or.jp/radio/ondemand/detail.html?p=XXXX_01","grace_seconds":10,"voice_trigger":true,"voice_hold_seconds":4}"#.utf8).write(to: url)
-        let s = BGMSettings.load(from: url)
-        #expect(s.page_url.hasSuffix("p=XXXX_01"))
-        #expect(s.key_release_grace_seconds == 2)
-        #expect(s.voice_hold_seconds == 4)
-        #expect(s.trigger_key == "right_control")
-        #expect(!s.voice_starts_duck)
+        let dir = TestSupport.tempDir()
+        let url = dir.appendingPathComponent("ducking.json")
+        let legacy = dir.appendingPathComponent("bgm.json")
+        let d = DuckingSettings()
+        #expect(d.trigger_key == "right_control" && d.key_release_grace_seconds == 2 && d.duck_level == 0.2)
+        // ducking.json が無ければ bgm.json のキー設定を引き継ぐ（知らない項目は無視）
+        try Data(#"{"page_url":"https://www.nhk.or.jp/x","trigger_key":"right_option","voice_starts_duck":false}"#.utf8).write(to: legacy)
+        var s = DuckingSettings.load(from: url, legacy: legacy)
+        #expect(s.trigger_key == "right_option")
+        #expect(s.fade_in_seconds == 1.5)
         try s.save(to: url)
-        #expect(BGMSettings.load(from: url) == s)
-        #expect(BGMSettings.load(from: url.appendingPathExtension("none")) == BGMSettings())
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(!text.contains("page_url") && !text.contains("voice"), "古い項目は書き戻さない")
+        // ducking.json があればそちらが優先。範囲外の値は丸める
+        try Data(#"{"duck_level":3,"key_release_grace_seconds":0.5}"#.utf8).write(to: url)
+        s = DuckingSettings.load(from: url, legacy: legacy)
+        #expect(s.duck_level == 1 && s.key_release_grace_seconds == 0.5 && s.trigger_key == "right_control")
     }
 
-    @Test("F6.6 プレイヤーが開くのは NHK のページだけ")
-    func allowedHosts() {
-        #expect(BGMSettings.isAllowedHost(URL(string: "https://www.nhk.or.jp/radio/ondemand/detail.html?p=a")))
-        #expect(BGMSettings.isAllowedHost(URL(string: "https://vod-stream.nhk.jp/x/index.m3u8")))
-        #expect(!BGMSettings.isAllowedHost(URL(string: "https://example.com/")))
-        #expect(!BGMSettings.isAllowedHost(URL(string: "https://nhk.or.jp.example.com/")))
-        #expect(!BGMSettings.isAllowedHost(URL(string: "http://www.nhk.or.jp/")))
+    @Test("F6.6 下げたまま終わっていたら、次の起動で戻す（本人が触っていた・デバイスが違う時は戻さない）")
+    func restoreRecord() throws {
+        let url = TestSupport.tempDir().appendingPathComponent("ducking-restore.json")
+        let r = DuckingRestoreRecord(active: true, device_uid: "out-1", original_volume: 0.5, ducked_volume: 0.1, at: "x")
+        r.save(to: url)
+        let loaded = try #require(DuckingRestoreRecord.load(from: url))
+        #expect(loaded == r)
+        #expect(loaded.shouldRestore(currentUID: "out-1", currentVolume: 0.1))
+        #expect(!loaded.shouldRestore(currentUID: "out-1", currentVolume: 0.4), "本人が音量を変えていた")
+        #expect(!loaded.shouldRestore(currentUID: "out-2", currentVolume: 0.1), "別のデバイス")
+        var done = r; done.active = false
+        #expect(!done.shouldRestore(currentUID: "out-1", currentVolume: 0.1), "きちんと戻して終わっていた")
     }
 
-    @Test("F6.7 state.json に bgm 欄（プレイヤーの状態・ダッキング中か・最後のトリガー・許可）が出る")
-    func stateFileHasBGM() throws {
+    @Test("F6.7 state.json に ducking 欄（状態・キー・入力監視の許可・元の音量）が出る")
+    func stateFileHasDucking() throws {
         let dir = TestSupport.tempDir()
         let store = try Store(url: dir.appendingPathComponent("db.sqlite"))
-        let bgm = StateFile.BGM(player: "ducked", episode: "クラシックの庭", position_s: 110.1, page_url: "https://www.nhk.or.jp/x",
-                                ducking: true, ducked_at: "2026-12-09T18:00:00+09:00", last_trigger: "key",
-                                resume_at: nil, key_held: true, trigger_key: "right_control", key_permission: "not_granted",
-                                key_permission_help: "入力監視", voice_starts_duck: false, voice_cooldown_until: nil,
-                                ducks_since_launch: 1, last_resume_at: nil, last_resume_ok: nil)
+        let du = StateFile.Ducking(state: "ducked", key_held: true, trigger_key: "right_control", key_permission: "not_granted",
+                                   key_permission_help: "入力監視", output_device: "Studio Displayのスピーカー", output_volume: 0.062,
+                                   volume_controllable: true, original_volume: 0.31, ducked_volume: 0.062,
+                                   ducked_at: "2026-12-09T19:00:00+09:00", resume_at: nil, ducks_since_launch: 1,
+                                   last_resume_at: nil, last_restore: nil)
         let url = dir.appendingPathComponent("state.json")
-        try StateFile.build(now: Date(), store: store, monitoring: true, status: "x", current: nil, bgm: bgm).write(to: url)
+        try StateFile.build(now: Date(), store: store, monitoring: true, status: "x", current: nil, ducking: du).write(to: url)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-        let b = try #require(json["bgm"] as? [String: Any])
-        #expect(b["player"] as? String == "ducked")
-        #expect(b["ducking"] as? Bool == true)
-        #expect(b["last_trigger"] as? String == "key")
+        let b = try #require(json["ducking"] as? [String: Any])
+        #expect(b["state"] as? String == "ducked")
         #expect(b["key_permission"] as? String == "not_granted")
+        #expect(b["original_volume"] as? Double == 0.31)
+        #expect(json["bgm"] == nil)
     }
 }
